@@ -18,7 +18,7 @@ public class AuthorRepository : GenericRepository<Author>, IAuthorRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<PaginatedResult<Author>> GetPagedAsync(PaginationRequest request, string? search, CancellationToken cancellationToken = default)
+    public override async Task<PaginatedResult<Author>> GetPagedAsync(PaginationRequest request, string? search, CancellationToken cancellationToken = default)
     {
         var query = _dbSet.AsNoTracking();
 

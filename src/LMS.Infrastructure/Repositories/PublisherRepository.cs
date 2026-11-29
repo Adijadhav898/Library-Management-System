@@ -23,7 +23,7 @@ public class PublisherRepository : GenericRepository<Publisher>, IPublisherRepos
         return !await query.AnyAsync(cancellationToken);
     }
 
-    public async Task<PaginatedResult<Publisher>> GetPagedAsync(PaginationRequest request, string? search, CancellationToken cancellationToken = default)
+    public override async Task<PaginatedResult<Publisher>> GetPagedAsync(PaginationRequest request, string? search, CancellationToken cancellationToken = default)
     {
         var query = _dbSet.AsNoTracking();
 

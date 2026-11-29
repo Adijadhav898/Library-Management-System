@@ -26,7 +26,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IReportService, ReportService>();
 
-        services.AddAutoMapper(typeof(LMS.Application.Mapping.AuthProfile).Assembly);
         services.AddValidatorsFromAssembly(typeof(LMS.Application.Validators.LoginRequestValidator).Assembly);
 
         return services;
@@ -80,7 +79,9 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddApiServices(this IServiceCollection services, IConfiguration configuration)
     {
         // Must use the SAME keys/defaults as TokenService (section "Jwt"), otherwise tokens fail validation.
-        var secretKey = configuration["Jwt:SecretKey"] ?? "your-super-secret-jwt-key-change-in-production-min-32-chars";
+        var secretKey = configuration["Jwt:SecretKey"];
+        if (string.IsNullOrWhiteSpace(secretKey) || secretKey.Length < 32)
+            throw new InvalidOperationException("Jwt:SecretKey is missing or shorter than 32 characters. Set it with user-secrets (dev) or the environment variable Jwt__SecretKey (production).");
         var issuer = configuration["Jwt:Issuer"] ?? "LibraryManagementSystem";
         var audience = configuration["Jwt:Audience"] ?? "LibraryManagementSystem";
 
