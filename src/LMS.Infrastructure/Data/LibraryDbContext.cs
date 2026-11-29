@@ -87,6 +87,13 @@ public class LibraryDbContext : DbContext
         modelBuilder.Entity<Notification>().HasQueryFilter(n => !n.IsDeleted);
         modelBuilder.Entity<Setting>().HasQueryFilter(s => !s.IsDeleted);
         modelBuilder.Entity<AuditLog>().HasQueryFilter(a => !a.IsDeleted);
+
+        // Dependents of soft-deletable entities get the matching filter, so EF does not hit
+        // "required end of a relationship has a query filter" warnings and a soft-deleted
+        // user/author/book never leaks through its join rows or tokens.
+        modelBuilder.Entity<BookAuthor>().HasQueryFilter(ba => !ba.IsDeleted && !ba.Book.IsDeleted && !ba.Author.IsDeleted);
+        modelBuilder.Entity<UserRole>().HasQueryFilter(ur => !ur.IsDeleted && !ur.User.IsDeleted);
+        modelBuilder.Entity<RefreshToken>().HasQueryFilter(rt => !rt.IsDeleted && !rt.User.IsDeleted);
     }
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

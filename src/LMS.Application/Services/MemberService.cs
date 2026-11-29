@@ -40,34 +40,7 @@ public class MemberService : IMemberService
             var activeLoansCount = await _loanRepository.GetActiveLoansCountByMemberAsync(member.Id, cancellationToken);
             var unpaidFines = await _fineRepository.GetTotalOutstandingByMemberAsync(member.Id, cancellationToken);
 
-            memberDtos.Add(new MemberDto
-            {
-                Id = member.Id,
-                UserId = member.UserId,
-                MembershipNumber = member.MembershipNumber,
-                MemberTypeId = member.MemberTypeId,
-                MemberTypeName = member.MemberType?.Name ?? string.Empty,
-                JoinDate = member.JoinDate,
-                ExpiryDate = member.ExpiryDate,
-                IsActive = !member.IsBlocked,
-                User = member.User != null ? new UserDto
-                {
-                    Id = member.User.Id,
-                    Email = member.User.Email,
-                    FirstName = member.User.FirstName,
-                    LastName = member.User.LastName,
-                    PhoneNumber = member.User.PhoneNumber,
-                    Address = member.User.Address,
-                    DateOfBirth = member.User.DateOfBirth,
-                    ProfileImageUrl = member.User.ProfileImageUrl,
-                    IsActive = member.User.IsActive,
-                    EmailConfirmed = member.User.EmailConfirmed,
-                    Roles = new List<string>(),
-                    CreatedAt = member.User.CreatedAt
-                } : null,
-                ActiveLoansCount = activeLoansCount,
-                UnpaidFines = unpaidFines
-            });
+            memberDtos.Add(MapToDto(member, activeLoansCount, unpaidFines));
         }
 
         return new PaginatedResult<MemberDto>
@@ -88,33 +61,56 @@ public class MemberService : IMemberService
         var activeLoansCount = await _loanRepository.GetActiveLoansCountByMemberAsync(member.Id, cancellationToken);
         var unpaidFines = await _fineRepository.GetTotalOutstandingByMemberAsync(member.Id, cancellationToken);
 
+        return MapToDto(member, activeLoansCount, unpaidFines);
+    }
+
+    private static MemberDto MapToDto(Member member, int activeLoansCount, decimal unpaidFines)
+    {
+        var user = member.User;
+        var type = member.MemberType;
+
         return new MemberDto
         {
             Id = member.Id,
             UserId = member.UserId,
             MembershipNumber = member.MembershipNumber,
-            MemberTypeId = member.MemberTypeId,
-            MemberTypeName = member.MemberType?.Name ?? string.Empty,
+            FirstName = user?.FirstName ?? string.Empty,
+            LastName = user?.LastName ?? string.Empty,
+            Email = user?.Email ?? string.Empty,
+            PhoneNumber = user?.PhoneNumber,
+            Address = member.Address ?? user?.Address,
+            DateOfBirth = user?.DateOfBirth ?? default(DateTime),
+            MembershipDate = member.JoinDate,
             JoinDate = member.JoinDate,
             ExpiryDate = member.ExpiryDate,
             IsActive = !member.IsBlocked,
-            User = member.User != null ? new UserDto
-            {
-                Id = member.User.Id,
-                Email = member.User.Email,
-                FirstName = member.User.FirstName,
-                LastName = member.User.LastName,
-                PhoneNumber = member.User.PhoneNumber,
-                Address = member.User.Address,
-                DateOfBirth = member.User.DateOfBirth,
-                ProfileImageUrl = member.User.ProfileImageUrl,
-                IsActive = member.User.IsActive,
-                EmailConfirmed = member.User.EmailConfirmed,
-                Roles = new List<string>(),
-                CreatedAt = member.User.CreatedAt
-            } : null,
+            MemberTypeId = member.MemberTypeId,
+            MemberTypeName = type?.Name ?? string.Empty,
+            MaxBooksAllowed = type?.MaxBooksAllowed ?? 0,
+            LoanDurationDays = type?.LoanDays ?? 0,
+            FinePerDay = type?.FinePerDay ?? 0m,
+            MaxRenewalsAllowed = type?.MaxRenewals ?? 0,
+            ReservationExpiryHours = type?.ReservationExpiryHours ?? 0,
             ActiveLoansCount = activeLoansCount,
-            UnpaidFines = unpaidFines
+            TotalOutstandingFines = unpaidFines,
+            UnpaidFines = unpaidFines,
+            CreatedAt = member.CreatedAt,
+            UpdatedAt = member.UpdatedAt,
+            User = user != null ? new UserDto
+            {
+                Id = user.Id,
+                Email = user.Email,
+                FirstName = user.FirstName,
+                LastName = user.LastName,
+                PhoneNumber = user.PhoneNumber,
+                Address = user.Address,
+                DateOfBirth = user.DateOfBirth,
+                ProfileImageUrl = user.ProfileImageUrl,
+                IsActive = user.IsActive,
+                EmailConfirmed = user.EmailConfirmed,
+                Roles = new List<string>(),
+                CreatedAt = user.CreatedAt
+            } : null
         };
     }
 
@@ -127,34 +123,7 @@ public class MemberService : IMemberService
         var activeLoansCount = await _loanRepository.GetActiveLoansCountByMemberAsync(member.Id, cancellationToken);
         var unpaidFines = await _fineRepository.GetTotalOutstandingByMemberAsync(member.Id, cancellationToken);
 
-        return new MemberDto
-        {
-            Id = member.Id,
-            UserId = member.UserId,
-            MembershipNumber = member.MembershipNumber,
-            MemberTypeId = member.MemberTypeId,
-            MemberTypeName = member.MemberType?.Name ?? string.Empty,
-            JoinDate = member.JoinDate,
-            ExpiryDate = member.ExpiryDate,
-            IsActive = !member.IsBlocked,
-            User = member.User != null ? new UserDto
-            {
-                Id = member.User.Id,
-                Email = member.User.Email,
-                FirstName = member.User.FirstName,
-                LastName = member.User.LastName,
-                PhoneNumber = member.User.PhoneNumber,
-                Address = member.User.Address,
-                DateOfBirth = member.User.DateOfBirth,
-                ProfileImageUrl = member.User.ProfileImageUrl,
-                IsActive = member.User.IsActive,
-                EmailConfirmed = member.User.EmailConfirmed,
-                Roles = new List<string>(),
-                CreatedAt = member.User.CreatedAt
-            } : null,
-            ActiveLoansCount = activeLoansCount,
-            UnpaidFines = unpaidFines
-        };
+        return MapToDto(member, activeLoansCount, unpaidFines);
     }
 
     public async Task<MemberDto> CreateAsync(CreateMemberRequest request, CancellationToken cancellationToken = default)
