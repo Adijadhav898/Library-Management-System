@@ -1,0 +1,13 @@
+diff --git a/src/LMS.API/Extensions/ServiceCollectionExtensions.cs b/src/LMS.API/Extensions/ServiceCollectionExtensions.cs
+index 94df0c1..5fa025f 100644
+--- a/src/LMS.API/Extensions/ServiceCollectionExtensions.cs
++++ b/src/LMS.API/Extensions/ServiceCollectionExtensions.cs
+@@ -127,7 +127,7 @@ public static class ServiceCollectionExtensions
+         services.AddControllers(options => options.Filters.Add<LMS.API.Filters.UnitOfWorkFilter>())
+             .AddJsonOptions(options =>
+             {
+-                options.JsonSerializerOptions.PropertyNamingPolicy = null;
++                options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+                 options.JsonSerializerOptions.WriteIndented = true;
+             });
+ 

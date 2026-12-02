@@ -127,7 +127,7 @@ public static class ServiceCollectionExtensions
         services.AddControllers(options => options.Filters.Add<LMS.API.Filters.UnitOfWorkFilter>())
             .AddJsonOptions(options =>
             {
-                options.JsonSerializerOptions.PropertyNamingPolicy = null;
+                options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
                 options.JsonSerializerOptions.WriteIndented = true;
             });
 

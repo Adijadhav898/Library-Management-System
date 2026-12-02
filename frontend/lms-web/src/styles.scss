@@ -1,0 +1,90 @@
+@use '@angular/material' as mat;
+
+html {
+  color-scheme: light;
+  @include mat.theme((
+    color: mat.$azure-palette,
+    typography: Roboto,
+    density: 0
+  ));
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: Roboto, 'Helvetica Neue', sans-serif;
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+}
+
+.page {
+  padding: 24px 16px;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+
+  h1 {
+    margin: 0;
+    font: var(--mat-sys-headline-medium);
+  }
+}
+
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+
+  .grow { flex: 1 1 240px; }
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: var(--mat-sys-surface);
+  border-radius: 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
+table.mat-mdc-table { width: 100%; background: transparent; }
+
+.muted { color: var(--mat-sys-on-surface-variant); }
+.empty { padding: 32px; text-align: center; color: var(--mat-sys-on-surface-variant); }
+.error-text { color: var(--mat-sys-error); }
+.full-width { width: 100%; }
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+
+  .span-2 { grid-column: span 2; }
+}
+
+@media (max-width: 640px) {
+  .form-grid { grid-template-columns: 1fr; .span-2 { grid-column: span 1; } }
+}
+
+.chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+
+  &.ok { background: #d7f0dc; color: #14532d; }
+  &.warn { background: #fde7c7; color: #7a4a00; }
+  &.bad { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
+}
