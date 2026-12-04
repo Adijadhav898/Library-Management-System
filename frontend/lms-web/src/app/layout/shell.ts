@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -18,7 +18,7 @@ import { AuthService } from '../core/auth.service';
       <mat-sidenav [mode]="isMobile() ? 'over' : 'side'" [opened]="!isMobile() || open" (closedStart)="open = false" #nav>
         <div class="brand"><mat-icon>local_library</mat-icon> Library</div>
         <mat-nav-list>
-          @for (item of items; track item.path) {
+          @for (item of visibleItems(); track item.path) {
             <a mat-list-item [routerLink]="item.path" routerLinkActive="active" (click)="isMobile() && nav.close()">
               <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
               <span matListItemTitle>{{ item.label }}</span>
@@ -56,10 +56,12 @@ export class Shell {
     inject(BreakpointObserver).observe('(max-width: 800px)').pipe(map((r) => r.matches)),
     { initialValue: false },
   );
-  protected readonly items = [
+  protected readonly items: { path: string; label: string; icon: string; adminOnly?: boolean }[] = [
     { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
     { path: '/books', label: 'Books', icon: 'menu_book' },
     { path: '/members', label: 'Members', icon: 'people' },
     { path: '/loans', label: 'Loans', icon: 'swap_horiz' },
+    { path: '/staff', label: 'Staff', icon: 'badge', adminOnly: true },
   ];
+  protected readonly visibleItems = computed(() => this.items.filter((i) => !i.adminOnly || this.auth.isAdmin()));
 }

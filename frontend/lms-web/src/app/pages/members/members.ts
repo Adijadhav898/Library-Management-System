@@ -14,10 +14,12 @@ import { MemberApi } from '../../core/api/member.api';
 import { MemberDto } from '../../core/models';
 import { Notify } from '../../core/notify.service';
 import { MemberFormDialog } from './member-form-dialog';
+import { MemberDetailDialog } from './member-detail-dialog';
 
 @Component({
   selector: 'app-members',
   imports: [ReactiveFormsModule, MatTableModule, MatPaginatorModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSlideToggleModule],
+  styles: `.clickable { cursor: pointer; } .clickable:hover { background: var(--mat-sys-surface-container-low); }`,
   template: `
     <div class="page">
       <div class="page-header">
@@ -37,11 +39,13 @@ import { MemberFormDialog } from './member-form-dialog';
           <ng-container matColumnDef="type"><th mat-header-cell *matHeaderCellDef>Type</th><td mat-cell *matCellDef="let m">{{ m.memberTypeName }}</td></ng-container>
           <ng-container matColumnDef="loans"><th mat-header-cell *matHeaderCellDef>Active loans</th><td mat-cell *matCellDef="let m">{{ m.activeLoansCount }}</td></ng-container>
           <ng-container matColumnDef="active"><th mat-header-cell *matHeaderCellDef>Active</th>
-            <td mat-cell *matCellDef="let m"><mat-slide-toggle [checked]="m.isActive" (change)="toggle(m)" /></td></ng-container>
+            <td mat-cell *matCellDef="let m" (click)="$event.stopPropagation()"><mat-slide-toggle [checked]="m.isActive" (change)="toggle(m)" /></td></ng-container>
           <tr mat-header-row *matHeaderRowDef="cols"></tr>
-          <tr mat-row *matRowDef="let row; columns: cols"></tr>
+          <tr mat-row *matRowDef="let row; columns: cols" class="clickable" (click)="detail(row)"></tr>
         </table>
-        @if (!loading() && members().length === 0) { <div class="empty">No members found.</div> }
+        @if (!loading() && members().length === 0) {
+          <div class="empty">{{ search.value ? 'No members match your search.' : 'No members yet. Click "Add member" to register the first one.' }}</div>
+        }
         <mat-paginator [length]="total()" [pageSize]="pageSize" [pageIndex]="page() - 1" [pageSizeOptions]="[10, 25, 50]" (page)="onPage($event)" />
       </div>
     </div>
@@ -77,6 +81,10 @@ export class Members {
 
   protected add(): void {
     this.dialog.open(MemberFormDialog, { width: '640px', maxWidth: '95vw' }).afterClosed().subscribe((ok) => ok && this.load());
+  }
+
+  protected detail(m: MemberDto): void {
+    this.dialog.open(MemberDetailDialog, { width: '560px', maxWidth: '95vw', data: m });
   }
 
   protected toggle(m: MemberDto): void {

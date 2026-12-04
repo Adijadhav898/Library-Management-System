@@ -16,6 +16,7 @@ import { BookDto } from '../../core/models';
 import { Notify } from '../../core/notify.service';
 import { BookFormDialog } from './book-form-dialog';
 import { CopyDialog } from './copy-dialog';
+import { confirmDialog } from '../../shared/confirm-dialog';
 
 @Component({
   selector: 'app-books',
@@ -41,13 +42,16 @@ import { CopyDialog } from './copy-dialog';
             <td mat-cell *matCellDef="let b"><span class="chip" [class.ok]="b.availableCopies > 0" [class.bad]="b.availableCopies === 0">{{ b.availableCopies }} / {{ b.totalCopies }}</span></td></ng-container>
           <ng-container matColumnDef="actions"><th mat-header-cell *matHeaderCellDef></th>
             <td mat-cell *matCellDef="let b">
+              <button mat-icon-button matTooltip="Edit" (click)="edit(b)"><mat-icon>edit</mat-icon></button>
               <button mat-icon-button matTooltip="Manage copies" (click)="copies(b)"><mat-icon>library_add</mat-icon></button>
               @if (auth.isAdmin()) { <button mat-icon-button matTooltip="Delete" (click)="remove(b)"><mat-icon>delete</mat-icon></button> }
             </td></ng-container>
           <tr mat-header-row *matHeaderRowDef="cols"></tr>
           <tr mat-row *matRowDef="let row; columns: cols"></tr>
         </table>
-        @if (!loading() && books().length === 0) { <div class="empty">No books found.</div> }
+        @if (!loading() && books().length === 0) {
+          <div class="empty">{{ search.value ? 'No books match your search.' : 'No books yet. Click "Add book" to create the first one.' }}</div>
+        }
         <mat-paginator [length]="total()" [pageSize]="pageSize" [pageIndex]="page() - 1" [pageSizeOptions]="[10, 25, 50]" (page)="onPage($event)" />
       </div>
     </div>
@@ -88,15 +92,21 @@ export class Books {
     this.dialog.open(BookFormDialog, { width: '640px', maxWidth: '95vw' }).afterClosed().subscribe((ok) => ok && this.load());
   }
 
+  protected edit(b: BookDto): void {
+    this.dialog.open(BookFormDialog, { width: '640px', maxWidth: '95vw', data: b }).afterClosed().subscribe((ok) => ok && this.load());
+  }
+
   protected copies(b: BookDto): void {
     this.dialog.open(CopyDialog, { width: '560px', maxWidth: '95vw', data: b }).afterClosed().subscribe(() => this.load());
   }
 
   protected remove(b: BookDto): void {
-    if (!confirm(`Delete "${b.title}"?`)) return;
-    this.api.deleteBook(b.id).subscribe({
-      next: () => { this.notify.success('Book deleted'); this.load(); },
-      error: (e) => this.notify.error(e),
+    confirmDialog(this.dialog, { title: 'Delete book', message: `Delete "${b.title}"? This cannot be undone.`, confirmText: 'Delete' }).subscribe((yes) => {
+      if (!yes) return;
+      this.api.deleteBook(b.id).subscribe({
+        next: () => { this.notify.success('Book deleted'); this.load(); },
+        error: (e) => this.notify.error(e),
+      });
     });
   }
 }

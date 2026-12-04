@@ -16,6 +16,13 @@ export interface UserDto {
   phoneNumber?: string | null;
   roles: string[];
   fullName: string;
+  isActive?: boolean;
+}
+
+export interface RoleDto { id: string; name: string; description?: string | null; }
+export interface CreateUserRequest {
+  email: string; password: string; firstName: string; lastName: string;
+  phoneNumber?: string | null; roleIds: string[]; isActive: boolean;
 }
 
 export interface LoginRequest { email: string; password: string; rememberMe: boolean; }
@@ -64,6 +71,10 @@ export interface BookDto {
 export interface BookSummaryDto {
   id: string; title: string; isbn: string; categoryName: string; authorNames: string[]; availableCopies: number;
 }
+
+export interface CreateAuthorRequest { firstName: string; lastName: string; nationality?: string | null; }
+export interface CreatePublisherRequest { name: string; email?: string | null; phone?: string | null; website?: string | null; }
+export interface CreateCategoryRequest { name: string; description?: string | null; displayOrder: number; }
 
 export interface CreateBookRequest {
   title: string; subtitle?: string | null; isbn: string; description?: string | null;

@@ -4,8 +4,8 @@ import { Observable } from 'rxjs';
 import { API_URL } from '../config';
 import { toParams } from '../http-utils';
 import {
-  AuthorDto, BookCopyDto, BookDto, CategoryDto, CopyStatus, CreateBookCopyRequest, CreateBookRequest,
-  PaginatedResult, PublisherDto,
+  AuthorDto, BookCopyDto, BookDto, CategoryDto, CopyStatus, CreateAuthorRequest, CreateBookCopyRequest, CreateBookRequest,
+  CreateCategoryRequest, CreatePublisherRequest, PaginatedResult, PublisherDto,
 } from '../models';
 
 @Injectable({ providedIn: 'root' })
@@ -20,6 +20,18 @@ export class CatalogApi {
   }
   createBook(body: CreateBookRequest): Observable<BookDto> {
     return this.http.post<BookDto>(`${this.base}/books`, body);
+  }
+  updateBook(id: string, body: CreateBookRequest): Observable<BookDto> {
+    return this.http.put<BookDto>(`${this.base}/books/${id}`, body);
+  }
+  createAuthor(body: CreateAuthorRequest): Observable<AuthorDto> {
+    return this.http.post<AuthorDto>(`${this.base}/authors`, body);
+  }
+  createPublisher(body: CreatePublisherRequest): Observable<PublisherDto> {
+    return this.http.post<PublisherDto>(`${this.base}/publishers`, body);
+  }
+  createCategory(body: CreateCategoryRequest): Observable<CategoryDto> {
+    return this.http.post<CategoryDto>(`${this.base}/categories`, body);
   }
   deleteBook(id: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/books/${id}`);

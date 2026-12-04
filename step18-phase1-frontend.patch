@@ -1,0 +1,763 @@
+diff --git a/frontend/lms-web/src/app/app.routes.ts b/frontend/lms-web/src/app/app.routes.ts
+index 5d9dc1c..dddc476 100644
+--- a/frontend/lms-web/src/app/app.routes.ts
++++ b/frontend/lms-web/src/app/app.routes.ts
+@@ -1,5 +1,5 @@
+ import { Routes } from '@angular/router';
+-import { authGuard } from './core/auth.guard';
++import { adminGuard, authGuard } from './core/auth.guard';
+ 
+ export const routes: Routes = [
+   { path: 'login', loadComponent: () => import('./pages/login/login').then((m) => m.Login) },
+@@ -12,6 +12,7 @@ export const routes: Routes = [
+       { path: 'dashboard', loadComponent: () => import('./pages/dashboard/dashboard').then((m) => m.Dashboard) },
+       { path: 'books', loadComponent: () => import('./pages/books/books').then((m) => m.Books) },
+       { path: 'members', loadComponent: () => import('./pages/members/members').then((m) => m.Members) },
++      { path: 'staff', canActivate: [adminGuard], loadComponent: () => import('./pages/staff/staff').then((m) => m.Staff) },
+       { path: 'loans', loadComponent: () => import('./pages/loans/loans').then((m) => m.Loans) },
+     ],
+   },
+diff --git a/frontend/lms-web/src/app/core/api/catalog.api.ts b/frontend/lms-web/src/app/core/api/catalog.api.ts
+index 32c272f..3dd1dd3 100644
+--- a/frontend/lms-web/src/app/core/api/catalog.api.ts
++++ b/frontend/lms-web/src/app/core/api/catalog.api.ts
+@@ -4,8 +4,8 @@ import { Observable } from 'rxjs';
+ import { API_URL } from '../config';
+ import { toParams } from '../http-utils';
+ import {
+-  AuthorDto, BookCopyDto, BookDto, CategoryDto, CopyStatus, CreateBookCopyRequest, CreateBookRequest,
+-  PaginatedResult, PublisherDto,
++  AuthorDto, BookCopyDto, BookDto, CategoryDto, CopyStatus, CreateAuthorRequest, CreateBookCopyRequest, CreateBookRequest,
++  CreateCategoryRequest, CreatePublisherRequest, PaginatedResult, PublisherDto,
+ } from '../models';
+ 
+ @Injectable({ providedIn: 'root' })
+@@ -21,6 +21,18 @@ export class CatalogApi {
+   createBook(body: CreateBookRequest): Observable<BookDto> {
+     return this.http.post<BookDto>(`${this.base}/books`, body);
+   }
++  updateBook(id: string, body: CreateBookRequest): Observable<BookDto> {
++    return this.http.put<BookDto>(`${this.base}/books/${id}`, body);
++  }
++  createAuthor(body: CreateAuthorRequest): Observable<AuthorDto> {
++    return this.http.post<AuthorDto>(`${this.base}/authors`, body);
++  }
++  createPublisher(body: CreatePublisherRequest): Observable<PublisherDto> {
++    return this.http.post<PublisherDto>(`${this.base}/publishers`, body);
++  }
++  createCategory(body: CreateCategoryRequest): Observable<CategoryDto> {
++    return this.http.post<CategoryDto>(`${this.base}/categories`, body);
++  }
+   deleteBook(id: string): Observable<void> {
+     return this.http.delete<void>(`${this.base}/books/${id}`);
+   }
+diff --git a/frontend/lms-web/src/app/core/api/circulation.api.ts b/frontend/lms-web/src/app/core/api/circulation.api.ts
+index a9e7651..6d414cb 100644
+--- a/frontend/lms-web/src/app/core/api/circulation.api.ts
++++ b/frontend/lms-web/src/app/core/api/circulation.api.ts
+@@ -12,9 +12,9 @@ import {
+ export class CirculationApi {
+   private readonly http = inject(HttpClient);
+ 
+-  loans(status: number | null, isOverdue: boolean | null, pageNumber: number, pageSize: number): Observable<PaginatedResult<LoanDto>> {
++  loans(status: number | null, isOverdue: boolean | null, pageNumber: number, pageSize: number, memberId: string | null = null): Observable<PaginatedResult<LoanDto>> {
+     return this.http.get<PaginatedResult<LoanDto>>(`${API_URL}/Circulation/loans`, {
+-      params: toParams({ status, isOverdue, pageNumber, pageSize, sortBy: 'IssueDate', sortDescending: true }),
++      params: toParams({ status, isOverdue, memberId, pageNumber, pageSize, sortBy: 'IssueDate', sortDescending: true }),
+     });
+   }
+   issue(body: CreateLoanRequest): Observable<LoanDto> {
+diff --git a/frontend/lms-web/src/app/core/api/user.api.ts b/frontend/lms-web/src/app/core/api/user.api.ts
+new file mode 100644
+index 0000000..ec907b0
+--- /dev/null
++++ b/frontend/lms-web/src/app/core/api/user.api.ts
+@@ -0,0 +1,24 @@
++import { HttpClient } from '@angular/common/http';
++import { inject, Injectable } from '@angular/core';
++import { Observable } from 'rxjs';
++import { API_URL } from '../config';
++import { toParams } from '../http-utils';
++import { CreateUserRequest, PaginatedResult, RoleDto, UserDto } from '../models';
++
++@Injectable({ providedIn: 'root' })
++export class UserApi {
++  private readonly http = inject(HttpClient);
++
++  list(search: string, pageNumber: number, pageSize: number): Observable<PaginatedResult<UserDto>> {
++    return this.http.get<PaginatedResult<UserDto>>(`${API_URL}/User`, { params: toParams({ search, pageNumber, pageSize }) });
++  }
++  roles(): Observable<RoleDto[]> {
++    return this.http.get<RoleDto[]>(`${API_URL}/User/roles`);
++  }
++  create(body: CreateUserRequest): Observable<UserDto> {
++    return this.http.post<UserDto>(`${API_URL}/User`, body);
++  }
++  toggleActive(id: string): Observable<unknown> {
++    return this.http.patch(`${API_URL}/User/${id}/toggle-active`, {});
++  }
++}
+diff --git a/frontend/lms-web/src/app/core/auth.guard.ts b/frontend/lms-web/src/app/core/auth.guard.ts
+index f3c0c76..3f9fe09 100644
+--- a/frontend/lms-web/src/app/core/auth.guard.ts
++++ b/frontend/lms-web/src/app/core/auth.guard.ts
+@@ -10,3 +10,9 @@ export const authGuard: CanActivateFn = (_route, state) => {
+   if (auth.isLoggedIn() && auth.isStaff()) return true;
+   return router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
+ };
++
++/** Admin-only pages (staff management). */
++export const adminGuard: CanActivateFn = () => {
++  const auth = inject(AuthService);
++  return auth.isAdmin() ? true : inject(Router).createUrlTree(['/dashboard']);
++};
+diff --git a/frontend/lms-web/src/app/core/models.ts b/frontend/lms-web/src/app/core/models.ts
+index c84931c..0077328 100644
+--- a/frontend/lms-web/src/app/core/models.ts
++++ b/frontend/lms-web/src/app/core/models.ts
+@@ -16,6 +16,13 @@ export interface UserDto {
+   phoneNumber?: string | null;
+   roles: string[];
+   fullName: string;
++  isActive?: boolean;
++}
++
++export interface RoleDto { id: string; name: string; description?: string | null; }
++export interface CreateUserRequest {
++  email: string; password: string; firstName: string; lastName: string;
++  phoneNumber?: string | null; roleIds: string[]; isActive: boolean;
+ }
+ 
+ export interface LoginRequest { email: string; password: string; rememberMe: boolean; }
+@@ -65,6 +72,10 @@ export interface BookSummaryDto {
+   id: string; title: string; isbn: string; categoryName: string; authorNames: string[]; availableCopies: number;
+ }
+ 
++export interface CreateAuthorRequest { firstName: string; lastName: string; nationality?: string | null; }
++export interface CreatePublisherRequest { name: string; email?: string | null; phone?: string | null; website?: string | null; }
++export interface CreateCategoryRequest { name: string; description?: string | null; displayOrder: number; }
++
+ export interface CreateBookRequest {
+   title: string; subtitle?: string | null; isbn: string; description?: string | null;
+   publicationYear?: number | null; edition?: string | null; language?: string | null; pages?: number | null;
+diff --git a/frontend/lms-web/src/app/layout/shell.ts b/frontend/lms-web/src/app/layout/shell.ts
+index 5c51f4a..7d95cb6 100644
+--- a/frontend/lms-web/src/app/layout/shell.ts
++++ b/frontend/lms-web/src/app/layout/shell.ts
+@@ -1,4 +1,4 @@
+-import { Component, inject } from '@angular/core';
++import { Component, computed, inject } from '@angular/core';
+ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+ import { MatButtonModule } from '@angular/material/button';
+ import { MatIconModule } from '@angular/material/icon';
+@@ -18,7 +18,7 @@ import { AuthService } from '../core/auth.service';
+       <mat-sidenav [mode]="isMobile() ? 'over' : 'side'" [opened]="!isMobile() || open" (closedStart)="open = false" #nav>
+         <div class="brand"><mat-icon>local_library</mat-icon> Library</div>
+         <mat-nav-list>
+-          @for (item of items; track item.path) {
++          @for (item of visibleItems(); track item.path) {
+             <a mat-list-item [routerLink]="item.path" routerLinkActive="active" (click)="isMobile() && nav.close()">
+               <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
+               <span matListItemTitle>{{ item.label }}</span>
+@@ -56,10 +56,12 @@ export class Shell {
+     inject(BreakpointObserver).observe('(max-width: 800px)').pipe(map((r) => r.matches)),
+     { initialValue: false },
+   );
+-  protected readonly items = [
++  protected readonly items: { path: string; label: string; icon: string; adminOnly?: boolean }[] = [
+     { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+     { path: '/books', label: 'Books', icon: 'menu_book' },
+     { path: '/members', label: 'Members', icon: 'people' },
+     { path: '/loans', label: 'Loans', icon: 'swap_horiz' },
++    { path: '/staff', label: 'Staff', icon: 'badge', adminOnly: true },
+   ];
++  protected readonly visibleItems = computed(() => this.items.filter((i) => !i.adminOnly || this.auth.isAdmin()));
+ }
+diff --git a/frontend/lms-web/src/app/pages/books/book-form-dialog.ts b/frontend/lms-web/src/app/pages/books/book-form-dialog.ts
+index 3070510..c6790d5 100644
+--- a/frontend/lms-web/src/app/pages/books/book-form-dialog.ts
++++ b/frontend/lms-web/src/app/pages/books/book-form-dialog.ts
+@@ -1,20 +1,23 @@
+ import { Component, inject, signal } from '@angular/core';
+ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+ import { MatButtonModule } from '@angular/material/button';
+-import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
++import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+ import { MatFormFieldModule } from '@angular/material/form-field';
++import { MatIconModule } from '@angular/material/icon';
+ import { MatInputModule } from '@angular/material/input';
+ import { MatSelectModule } from '@angular/material/select';
++import { MatTooltipModule } from '@angular/material/tooltip';
+ import { forkJoin } from 'rxjs';
+ import { CatalogApi, itemsOf } from '../../core/api/catalog.api';
+-import { AuthorDto, CategoryDto, PublisherDto } from '../../core/models';
++import { AuthorDto, BookDto, CategoryDto, CreateBookRequest, PublisherDto } from '../../core/models';
+ import { Notify } from '../../core/notify.service';
++import { QuickAddDialog, QuickAddResult, QuickKind } from './quick-add-dialog';
+ 
+ @Component({
+   selector: 'app-book-form-dialog',
+-  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
++  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatIconModule, MatTooltipModule],
+   template: `
+-    <h2 mat-dialog-title>Add book</h2>
++    <h2 mat-dialog-title>{{ book ? 'Edit book' : 'Add book' }}</h2>
+     <mat-dialog-content>
+       <form [formGroup]="form" class="form-grid">
+         <mat-form-field class="span-2"><mat-label>Title</mat-label><input matInput formControlName="title" /></mat-form-field>
+@@ -22,12 +25,15 @@ import { Notify } from '../../core/notify.service';
+         <mat-form-field><mat-label>Publication year</mat-label><input matInput type="number" formControlName="publicationYear" /></mat-form-field>
+         <mat-form-field><mat-label>Category</mat-label>
+           <mat-select formControlName="categoryId">@for (c of categories(); track c.id) { <mat-option [value]="c.id">{{ c.name }}</mat-option> }</mat-select>
++          <button mat-icon-button matSuffix type="button" matTooltip="New category" (click)="quickAdd('category', $event)"><mat-icon>add</mat-icon></button>
+         </mat-form-field>
+         <mat-form-field><mat-label>Publisher</mat-label>
+           <mat-select formControlName="publisherId">@for (p of publishers(); track p.id) { <mat-option [value]="p.id">{{ p.name }}</mat-option> }</mat-select>
++          <button mat-icon-button matSuffix type="button" matTooltip="New publisher" (click)="quickAdd('publisher', $event)"><mat-icon>add</mat-icon></button>
+         </mat-form-field>
+         <mat-form-field class="span-2"><mat-label>Authors</mat-label>
+           <mat-select formControlName="authorIds" multiple>@for (a of authors(); track a.id) { <mat-option [value]="a.id">{{ a.fullName || (a.firstName + ' ' + a.lastName) }}</mat-option> }</mat-select>
++          <button mat-icon-button matSuffix type="button" matTooltip="New author" (click)="quickAdd('author', $event)"><mat-icon>add</mat-icon></button>
+         </mat-form-field>
+         <mat-form-field><mat-label>Language</mat-label><input matInput formControlName="language" /></mat-form-field>
+         <mat-form-field><mat-label>Pages</mat-label><input matInput type="number" formControlName="pages" /></mat-form-field>
+@@ -43,8 +49,11 @@ import { Notify } from '../../core/notify.service';
+ export class BookFormDialog {
+   private readonly api = inject(CatalogApi);
+   private readonly notify = inject(Notify);
++  private readonly dialog = inject(MatDialog);
+   private readonly ref = inject(MatDialogRef<BookFormDialog, boolean>);
+   private readonly fb = inject(FormBuilder);
++  /** Set when editing an existing book. */
++  protected readonly book = inject<BookDto | null>(MAT_DIALOG_DATA, { optional: true });
+ 
+   protected readonly categories = signal<CategoryDto[]>([]);
+   protected readonly publishers = signal<PublisherDto[]>([]);
+@@ -52,15 +61,15 @@ export class BookFormDialog {
+   protected readonly busy = signal(false);
+ 
+   protected readonly form = this.fb.nonNullable.group({
+-    title: ['', Validators.required],
+-    isbn: ['', Validators.required],
+-    publicationYear: [null as number | null],
+-    categoryId: ['', Validators.required],
+-    publisherId: ['', Validators.required],
+-    authorIds: [[] as string[], Validators.required],
+-    language: ['English'],
+-    pages: [null as number | null],
+-    description: [''],
++    title: [this.book?.title ?? '', Validators.required],
++    isbn: [this.book?.isbn ?? '', Validators.required],
++    publicationYear: [this.book?.publicationYear ?? (null as number | null)],
++    categoryId: [this.book?.categoryId ?? '', Validators.required],
++    publisherId: [this.book?.publisherId ?? '', Validators.required],
++    authorIds: [(this.book?.authors ?? []).map((a) => a.id), Validators.required],
++    language: [this.book?.language ?? 'English'],
++    pages: [this.book?.pages ?? (null as number | null)],
++    description: [this.book?.description ?? ''],
+   });
+ 
+   constructor() {
+@@ -70,16 +79,39 @@ export class BookFormDialog {
+     });
+   }
+ 
++  /** Creates a new author / publisher / category and selects it in the form. */
++  protected quickAdd(kind: QuickKind, event: Event): void {
++    event.stopPropagation();
++    this.dialog.open(QuickAddDialog, { width: '420px', maxWidth: '95vw', data: { kind } }).afterClosed().subscribe((res?: QuickAddResult) => {
++      if (!res) return;
++      if (res.kind === 'category') {
++        const item = res.item as CategoryDto;
++        this.categories.update((l) => [...l, item]);
++        this.form.controls.categoryId.setValue(item.id);
++      } else if (res.kind === 'publisher') {
++        const item = res.item as PublisherDto;
++        this.publishers.update((l) => [...l, item]);
++        this.form.controls.publisherId.setValue(item.id);
++      } else {
++        const item = res.item as AuthorDto;
++        this.authors.update((l) => [...l, item]);
++        this.form.controls.authorIds.setValue([...this.form.controls.authorIds.value, item.id]);
++      }
++    });
++  }
++
+   protected save(): void {
+     if (this.form.invalid) return;
+     this.busy.set(true);
+     const v = this.form.getRawValue();
+-    this.api.createBook({
++    const body: CreateBookRequest = {
+       title: v.title, isbn: v.isbn, publicationYear: v.publicationYear, categoryId: v.categoryId,
+       publisherId: v.publisherId, authorIds: v.authorIds, language: v.language || null,
+       pages: v.pages, description: v.description || null,
+-    }).subscribe({
+-      next: () => { this.notify.success('Book added'); this.ref.close(true); },
++    };
++    const call = this.book ? this.api.updateBook(this.book.id, body) : this.api.createBook(body);
++    call.subscribe({
++      next: () => { this.notify.success(this.book ? 'Book updated' : 'Book added'); this.ref.close(true); },
+       error: (e) => { this.notify.error(e); this.busy.set(false); },
+     });
+   }
+diff --git a/frontend/lms-web/src/app/pages/books/books.ts b/frontend/lms-web/src/app/pages/books/books.ts
+index a5aed4b..7fde5f4 100644
+--- a/frontend/lms-web/src/app/pages/books/books.ts
++++ b/frontend/lms-web/src/app/pages/books/books.ts
+@@ -16,6 +16,7 @@ import { BookDto } from '../../core/models';
+ import { Notify } from '../../core/notify.service';
+ import { BookFormDialog } from './book-form-dialog';
+ import { CopyDialog } from './copy-dialog';
++import { confirmDialog } from '../../shared/confirm-dialog';
+ 
+ @Component({
+   selector: 'app-books',
+@@ -41,13 +42,16 @@ import { CopyDialog } from './copy-dialog';
+             <td mat-cell *matCellDef="let b"><span class="chip" [class.ok]="b.availableCopies > 0" [class.bad]="b.availableCopies === 0">{{ b.availableCopies }} / {{ b.totalCopies }}</span></td></ng-container>
+           <ng-container matColumnDef="actions"><th mat-header-cell *matHeaderCellDef></th>
+             <td mat-cell *matCellDef="let b">
++              <button mat-icon-button matTooltip="Edit" (click)="edit(b)"><mat-icon>edit</mat-icon></button>
+               <button mat-icon-button matTooltip="Manage copies" (click)="copies(b)"><mat-icon>library_add</mat-icon></button>
+               @if (auth.isAdmin()) { <button mat-icon-button matTooltip="Delete" (click)="remove(b)"><mat-icon>delete</mat-icon></button> }
+             </td></ng-container>
+           <tr mat-header-row *matHeaderRowDef="cols"></tr>
+           <tr mat-row *matRowDef="let row; columns: cols"></tr>
+         </table>
+-        @if (!loading() && books().length === 0) { <div class="empty">No books found.</div> }
++        @if (!loading() && books().length === 0) {
++          <div class="empty">{{ search.value ? 'No books match your search.' : 'No books yet. Click "Add book" to create the first one.' }}</div>
++        }
+         <mat-paginator [length]="total()" [pageSize]="pageSize" [pageIndex]="page() - 1" [pageSizeOptions]="[10, 25, 50]" (page)="onPage($event)" />
+       </div>
+     </div>
+@@ -88,15 +92,21 @@ export class Books {
+     this.dialog.open(BookFormDialog, { width: '640px', maxWidth: '95vw' }).afterClosed().subscribe((ok) => ok && this.load());
+   }
+ 
++  protected edit(b: BookDto): void {
++    this.dialog.open(BookFormDialog, { width: '640px', maxWidth: '95vw', data: b }).afterClosed().subscribe((ok) => ok && this.load());
++  }
++
+   protected copies(b: BookDto): void {
+     this.dialog.open(CopyDialog, { width: '560px', maxWidth: '95vw', data: b }).afterClosed().subscribe(() => this.load());
+   }
+ 
+   protected remove(b: BookDto): void {
+-    if (!confirm(`Delete "${b.title}"?`)) return;
+-    this.api.deleteBook(b.id).subscribe({
+-      next: () => { this.notify.success('Book deleted'); this.load(); },
+-      error: (e) => this.notify.error(e),
++    confirmDialog(this.dialog, { title: 'Delete book', message: `Delete "${b.title}"? This cannot be undone.`, confirmText: 'Delete' }).subscribe((yes) => {
++      if (!yes) return;
++      this.api.deleteBook(b.id).subscribe({
++        next: () => { this.notify.success('Book deleted'); this.load(); },
++        error: (e) => this.notify.error(e),
++      });
+     });
+   }
+ }
+diff --git a/frontend/lms-web/src/app/pages/books/quick-add-dialog.ts b/frontend/lms-web/src/app/pages/books/quick-add-dialog.ts
+new file mode 100644
+index 0000000..6d8d048
+--- /dev/null
++++ b/frontend/lms-web/src/app/pages/books/quick-add-dialog.ts
+@@ -0,0 +1,81 @@
++import { Component, inject, signal } from '@angular/core';
++import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
++import { MatButtonModule } from '@angular/material/button';
++import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
++import { MatFormFieldModule } from '@angular/material/form-field';
++import { MatInputModule } from '@angular/material/input';
++import { Observable } from 'rxjs';
++import { CatalogApi } from '../../core/api/catalog.api';
++import { AuthorDto, CategoryDto, PublisherDto } from '../../core/models';
++import { Notify } from '../../core/notify.service';
++
++export type QuickKind = 'author' | 'publisher' | 'category';
++export interface QuickAddResult { kind: QuickKind; item: AuthorDto | PublisherDto | CategoryDto; }
++
++@Component({
++  selector: 'app-quick-add-dialog',
++  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule],
++  template: `
++    <h2 mat-dialog-title>New {{ kind }}</h2>
++    <mat-dialog-content>
++      <form [formGroup]="form">
++        @switch (kind) {
++          @case ('author') {
++            <mat-form-field class="full-width"><mat-label>First name</mat-label><input matInput formControlName="firstName" /></mat-form-field>
++            <mat-form-field class="full-width"><mat-label>Last name</mat-label><input matInput formControlName="lastName" /></mat-form-field>
++            <mat-form-field class="full-width"><mat-label>Nationality (optional)</mat-label><input matInput formControlName="nationality" /></mat-form-field>
++          }
++          @case ('publisher') {
++            <mat-form-field class="full-width"><mat-label>Name</mat-label><input matInput formControlName="name" /></mat-form-field>
++            <mat-form-field class="full-width"><mat-label>Email (optional)</mat-label><input matInput type="email" formControlName="email" /></mat-form-field>
++            <mat-form-field class="full-width"><mat-label>Website (optional)</mat-label><input matInput formControlName="website" /></mat-form-field>
++          }
++          @case ('category') {
++            <mat-form-field class="full-width"><mat-label>Name</mat-label><input matInput formControlName="name" /></mat-form-field>
++            <mat-form-field class="full-width"><mat-label>Description (optional)</mat-label><input matInput formControlName="description" /></mat-form-field>
++          }
++        }
++      </form>
++    </mat-dialog-content>
++    <mat-dialog-actions align="end">
++      <button mat-button mat-dialog-close>Cancel</button>
++      <button mat-flat-button [disabled]="form.invalid || busy()" (click)="save()">Create</button>
++    </mat-dialog-actions>
++  `,
++})
++export class QuickAddDialog {
++  protected readonly kind = inject<{ kind: QuickKind }>(MAT_DIALOG_DATA).kind;
++  private readonly api = inject(CatalogApi);
++  private readonly notify = inject(Notify);
++  private readonly ref = inject(MatDialogRef<QuickAddDialog, QuickAddResult>);
++  protected readonly busy = signal(false);
++
++  protected readonly form = inject(FormBuilder).nonNullable.group({
++    firstName: [''], lastName: [''], nationality: [''],
++    name: [''], email: [''], website: [''], description: [''],
++  });
++
++  constructor() {
++    const required = this.kind === 'author' ? ['firstName', 'lastName'] : ['name'];
++    for (const key of required) this.form.get(key)!.addValidators(Validators.required);
++    if (this.kind === 'publisher') this.form.controls.email.addValidators(Validators.email);
++    this.form.updateValueAndValidity();
++  }
++
++  protected save(): void {
++    const v = this.form.getRawValue();
++    this.busy.set(true);
++    let call: Observable<AuthorDto | PublisherDto | CategoryDto>;
++    if (this.kind === 'author') {
++      call = this.api.createAuthor({ firstName: v.firstName, lastName: v.lastName, nationality: v.nationality || null });
++    } else if (this.kind === 'publisher') {
++      call = this.api.createPublisher({ name: v.name, email: v.email || null, website: v.website || null });
++    } else {
++      call = this.api.createCategory({ name: v.name, description: v.description || null, displayOrder: 0 });
++    }
++    call.subscribe({
++      next: (item) => { this.notify.success(`${this.kind[0].toUpperCase()}${this.kind.slice(1)} created`); this.ref.close({ kind: this.kind, item } satisfies QuickAddResult); },
++      error: (e) => { this.notify.error(e); this.busy.set(false); },
++    });
++  }
++}
+diff --git a/frontend/lms-web/src/app/pages/members/member-detail-dialog.ts b/frontend/lms-web/src/app/pages/members/member-detail-dialog.ts
+new file mode 100644
+index 0000000..58ae609
+--- /dev/null
++++ b/frontend/lms-web/src/app/pages/members/member-detail-dialog.ts
+@@ -0,0 +1,56 @@
++import { CurrencyPipe, DatePipe } from '@angular/common';
++import { Component, inject, signal } from '@angular/core';
++import { MatButtonModule } from '@angular/material/button';
++import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
++import { CirculationApi } from '../../core/api/circulation.api';
++import { LOAN_STATUS_LABEL, LoanDto, MemberDto } from '../../core/models';
++import { Notify } from '../../core/notify.service';
++
++@Component({
++  selector: 'app-member-detail-dialog',
++  imports: [MatDialogModule, MatButtonModule, DatePipe, CurrencyPipe],
++  template: `
++    <h2 mat-dialog-title>{{ member.fullName || (member.firstName + ' ' + member.lastName) }}</h2>
++    <mat-dialog-content>
++      <div class="info">
++        <span class="muted">Membership no.</span><span>{{ member.membershipNumber }}</span>
++        <span class="muted">Email</span><span>{{ member.email }}</span>
++        <span class="muted">Type</span><span>{{ member.memberTypeName }}</span>
++        <span class="muted">Expires</span><span>{{ member.expiryDate ? (member.expiryDate | date: 'mediumDate') : '-' }}</span>
++        <span class="muted">Status</span><span class="chip" [class.ok]="member.isActive" [class.bad]="!member.isActive">{{ member.isActive ? 'Active' : 'Inactive' }}</span>
++        <span class="muted">Unpaid fines</span><span>{{ member.unpaidFines | currency }}</span>
++      </div>
++      <h3>Loans</h3>
++      @for (l of loans(); track l.id) {
++        <div class="row">
++          <div><b>{{ l.bookTitle }}</b><div class="muted">{{ l.issueDate | date: 'mediumDate' }} to {{ l.dueDate | date: 'mediumDate' }}</div></div>
++          <span class="chip" [class.ok]="l.status === 2" [class.bad]="l.isOverdue">{{ label(l) }}</span>
++        </div>
++      } @empty {
++        <div class="empty">{{ loaded() ? 'No loans yet.' : 'Loading...' }}</div>
++      }
++    </mat-dialog-content>
++    <mat-dialog-actions align="end"><button mat-button mat-dialog-close>Close</button></mat-dialog-actions>
++  `,
++  styles: `
++    .info { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; margin-bottom: 8px; align-items: center; }
++    .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--mat-sys-outline-variant); }
++    h3 { margin: 16px 0 4px; }
++  `,
++})
++export class MemberDetailDialog {
++  protected readonly member = inject<MemberDto>(MAT_DIALOG_DATA);
++  private readonly api = inject(CirculationApi);
++  private readonly notify = inject(Notify);
++  protected readonly loans = signal<LoanDto[]>([]);
++  protected readonly loaded = signal(false);
++
++  constructor() {
++    this.api.loans(null, null, 1, 50, this.member.id).subscribe({
++      next: (r) => { this.loans.set(r.items); this.loaded.set(true); },
++      error: (e) => { this.notify.error(e); this.loaded.set(true); },
++    });
++  }
++
++  protected label(l: LoanDto): string { return l.isOverdue && l.status === 1 ? 'Overdue' : (LOAN_STATUS_LABEL[l.status] ?? String(l.status)); }
++}
+diff --git a/frontend/lms-web/src/app/pages/members/members.ts b/frontend/lms-web/src/app/pages/members/members.ts
+index 2e4b0ea..0427e8a 100644
+--- a/frontend/lms-web/src/app/pages/members/members.ts
++++ b/frontend/lms-web/src/app/pages/members/members.ts
+@@ -14,10 +14,12 @@ import { MemberApi } from '../../core/api/member.api';
+ import { MemberDto } from '../../core/models';
+ import { Notify } from '../../core/notify.service';
+ import { MemberFormDialog } from './member-form-dialog';
++import { MemberDetailDialog } from './member-detail-dialog';
+ 
+ @Component({
+   selector: 'app-members',
+   imports: [ReactiveFormsModule, MatTableModule, MatPaginatorModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSlideToggleModule],
++  styles: `.clickable { cursor: pointer; } .clickable:hover { background: var(--mat-sys-surface-container-low); }`,
+   template: `
+     <div class="page">
+       <div class="page-header">
+@@ -37,11 +39,13 @@ import { MemberFormDialog } from './member-form-dialog';
+           <ng-container matColumnDef="type"><th mat-header-cell *matHeaderCellDef>Type</th><td mat-cell *matCellDef="let m">{{ m.memberTypeName }}</td></ng-container>
+           <ng-container matColumnDef="loans"><th mat-header-cell *matHeaderCellDef>Active loans</th><td mat-cell *matCellDef="let m">{{ m.activeLoansCount }}</td></ng-container>
+           <ng-container matColumnDef="active"><th mat-header-cell *matHeaderCellDef>Active</th>
+-            <td mat-cell *matCellDef="let m"><mat-slide-toggle [checked]="m.isActive" (change)="toggle(m)" /></td></ng-container>
++            <td mat-cell *matCellDef="let m" (click)="$event.stopPropagation()"><mat-slide-toggle [checked]="m.isActive" (change)="toggle(m)" /></td></ng-container>
+           <tr mat-header-row *matHeaderRowDef="cols"></tr>
+-          <tr mat-row *matRowDef="let row; columns: cols"></tr>
++          <tr mat-row *matRowDef="let row; columns: cols" class="clickable" (click)="detail(row)"></tr>
+         </table>
+-        @if (!loading() && members().length === 0) { <div class="empty">No members found.</div> }
++        @if (!loading() && members().length === 0) {
++          <div class="empty">{{ search.value ? 'No members match your search.' : 'No members yet. Click "Add member" to register the first one.' }}</div>
++        }
+         <mat-paginator [length]="total()" [pageSize]="pageSize" [pageIndex]="page() - 1" [pageSizeOptions]="[10, 25, 50]" (page)="onPage($event)" />
+       </div>
+     </div>
+@@ -79,6 +83,10 @@ export class Members {
+     this.dialog.open(MemberFormDialog, { width: '640px', maxWidth: '95vw' }).afterClosed().subscribe((ok) => ok && this.load());
+   }
+ 
++  protected detail(m: MemberDto): void {
++    this.dialog.open(MemberDetailDialog, { width: '560px', maxWidth: '95vw', data: m });
++  }
++
+   protected toggle(m: MemberDto): void {
+     this.api.toggleActive(m.id).subscribe({
+       next: () => this.notify.success(m.isActive ? 'Member deactivated' : 'Member activated'),
+diff --git a/frontend/lms-web/src/app/pages/staff/staff-form-dialog.ts b/frontend/lms-web/src/app/pages/staff/staff-form-dialog.ts
+new file mode 100644
+index 0000000..798b945
+--- /dev/null
++++ b/frontend/lms-web/src/app/pages/staff/staff-form-dialog.ts
+@@ -0,0 +1,75 @@
++import { Component, inject, signal } from '@angular/core';
++import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
++import { MatButtonModule } from '@angular/material/button';
++import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
++import { MatFormFieldModule } from '@angular/material/form-field';
++import { MatInputModule } from '@angular/material/input';
++import { MatSelectModule } from '@angular/material/select';
++import { UserApi } from '../../core/api/user.api';
++import { RoleDto } from '../../core/models';
++import { Notify } from '../../core/notify.service';
++
++@Component({
++  selector: 'app-staff-form-dialog',
++  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
++  template: `
++    <h2 mat-dialog-title>Add staff user</h2>
++    <mat-dialog-content>
++      <form [formGroup]="form" class="form-grid">
++        <mat-form-field><mat-label>First name</mat-label><input matInput formControlName="firstName" /></mat-form-field>
++        <mat-form-field><mat-label>Last name</mat-label><input matInput formControlName="lastName" /></mat-form-field>
++        <mat-form-field class="span-2"><mat-label>Email</mat-label><input matInput type="email" formControlName="email" /></mat-form-field>
++        <mat-form-field><mat-label>Temporary password</mat-label><input matInput type="password" formControlName="password" autocomplete="new-password" />
++          <mat-hint>Min 8 chars, upper, lower, digit, symbol</mat-hint></mat-form-field>
++        <mat-form-field><mat-label>Role</mat-label>
++          <mat-select formControlName="roleId">@for (r of roles(); track r.id) { <mat-option [value]="r.id">{{ r.name }}</mat-option> }</mat-select>
++        </mat-form-field>
++        <mat-form-field class="span-2"><mat-label>Phone (optional)</mat-label><input matInput formControlName="phoneNumber" /></mat-form-field>
++      </form>
++    </mat-dialog-content>
++    <mat-dialog-actions align="end">
++      <button mat-button mat-dialog-close>Cancel</button>
++      <button mat-flat-button [disabled]="form.invalid || busy()" (click)="save()">Create</button>
++    </mat-dialog-actions>
++  `,
++})
++export class StaffFormDialog {
++  private readonly api = inject(UserApi);
++  private readonly notify = inject(Notify);
++  private readonly ref = inject(MatDialogRef<StaffFormDialog, boolean>);
++
++  protected readonly roles = signal<RoleDto[]>([]);
++  protected readonly busy = signal(false);
++  protected readonly form = inject(FormBuilder).nonNullable.group({
++    firstName: ['', Validators.required],
++    lastName: ['', Validators.required],
++    email: ['', [Validators.required, Validators.email]],
++    password: ['', [Validators.required, Validators.minLength(8)]],
++    roleId: ['', Validators.required],
++    phoneNumber: [''],
++  });
++
++  constructor() {
++    this.api.roles().subscribe({
++      next: (roles) => {
++        this.roles.set(roles);
++        const librarian = roles.find((r) => r.name === 'Librarian');
++        if (librarian) this.form.controls.roleId.setValue(librarian.id);
++      },
++      error: (e) => this.notify.error(e),
++    });
++  }
++
++  protected save(): void {
++    if (this.form.invalid) return;
++    this.busy.set(true);
++    const v = this.form.getRawValue();
++    this.api.create({
++      email: v.email, password: v.password, firstName: v.firstName, lastName: v.lastName,
++      phoneNumber: v.phoneNumber || null, roleIds: [v.roleId], isActive: true,
++    }).subscribe({
++      next: () => { this.notify.success('User created'); this.ref.close(true); },
++      error: (e) => { this.notify.error(e); this.busy.set(false); },
++    });
++  }
++}
+diff --git a/frontend/lms-web/src/app/pages/staff/staff.ts b/frontend/lms-web/src/app/pages/staff/staff.ts
+new file mode 100644
+index 0000000..69bf29b
+--- /dev/null
++++ b/frontend/lms-web/src/app/pages/staff/staff.ts
+@@ -0,0 +1,90 @@
++import { Component, inject, signal } from '@angular/core';
++import { FormControl, ReactiveFormsModule } from '@angular/forms';
++import { MatButtonModule } from '@angular/material/button';
++import { MatDialog } from '@angular/material/dialog';
++import { MatFormFieldModule } from '@angular/material/form-field';
++import { MatIconModule } from '@angular/material/icon';
++import { MatInputModule } from '@angular/material/input';
++import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
++import { MatProgressBarModule } from '@angular/material/progress-bar';
++import { MatSlideToggleModule } from '@angular/material/slide-toggle';
++import { MatTableModule } from '@angular/material/table';
++import { debounceTime, distinctUntilChanged } from 'rxjs';
++import { UserApi } from '../../core/api/user.api';
++import { AuthService } from '../../core/auth.service';
++import { UserDto } from '../../core/models';
++import { Notify } from '../../core/notify.service';
++import { StaffFormDialog } from './staff-form-dialog';
++
++@Component({
++  selector: 'app-staff',
++  imports: [ReactiveFormsModule, MatTableModule, MatPaginatorModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSlideToggleModule],
++  template: `
++    <div class="page">
++      <div class="page-header">
++        <h1>Staff and users</h1>
++        <button mat-flat-button (click)="add()"><mat-icon>person_add</mat-icon> Add user</button>
++      </div>
++      <div class="toolbar-row">
++        <mat-form-field class="grow"><mat-label>Search name or email</mat-label>
++          <input matInput [formControl]="search" /><mat-icon matSuffix>search</mat-icon></mat-form-field>
++      </div>
++      @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
++      <div class="table-wrap">
++        <table mat-table [dataSource]="users()">
++          <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>User</th>
++            <td mat-cell *matCellDef="let u"><b>{{ u.firstName }} {{ u.lastName }}</b><div class="muted">{{ u.email }}</div></td></ng-container>
++          <ng-container matColumnDef="roles"><th mat-header-cell *matHeaderCellDef>Roles</th>
++            <td mat-cell *matCellDef="let u">@for (r of u.roles; track r) { <span class="chip">{{ r }}</span> }</td></ng-container>
++          <ng-container matColumnDef="active"><th mat-header-cell *matHeaderCellDef>Active</th>
++            <td mat-cell *matCellDef="let u"><mat-slide-toggle [checked]="u.isActive" [disabled]="u.id === me()?.id" (change)="toggle(u)" /></td></ng-container>
++          <tr mat-header-row *matHeaderRowDef="cols"></tr>
++          <tr mat-row *matRowDef="let row; columns: cols"></tr>
++        </table>
++        @if (!loading() && users().length === 0) { <div class="empty">No users found.</div> }
++        <mat-paginator [length]="total()" [pageSize]="pageSize" [pageIndex]="page() - 1" [pageSizeOptions]="[10, 25, 50]" (page)="onPage($event)" />
++      </div>
++    </div>
++  `,
++})
++export class Staff {
++  private readonly api = inject(UserApi);
++  private readonly dialog = inject(MatDialog);
++  private readonly notify = inject(Notify);
++  protected readonly me = inject(AuthService).user;
++
++  protected readonly cols = ['name', 'roles', 'active'];
++  protected readonly users = signal<UserDto[]>([]);
++  protected readonly total = signal(0);
++  protected readonly loading = signal(false);
++  protected readonly page = signal(1);
++  protected pageSize = 10;
++  protected readonly search = new FormControl('', { nonNullable: true });
++
++  constructor() {
++    this.load();
++    this.search.valueChanges.pipe(debounceTime(300), distinctUntilChanged()).subscribe(() => { this.page.set(1); this.load(); });
++  }
++
++  protected load(): void {
++    this.loading.set(true);
++    this.api.list(this.search.value, this.page(), this.pageSize).subscribe({
++      next: (r) => { this.users.set(r.items); this.total.set(r.totalCount); this.loading.set(false); },
++      error: (e) => { this.notify.error(e); this.loading.set(false); },
++    });
++  }
++
++  protected onPage(e: PageEvent): void { this.page.set(e.pageIndex + 1); this.pageSize = e.pageSize; this.load(); }
++
++  protected add(): void {
++    this.dialog.open(StaffFormDialog, { width: '600px', maxWidth: '95vw' }).afterClosed().subscribe((ok) => ok && this.load());
++  }
++
++  protected toggle(u: UserDto): void {
++    this.api.toggleActive(u.id).subscribe({
++      next: () => this.notify.success(u.isActive ? 'User deactivated' : 'User activated'),
++      error: (e) => this.notify.error(e),
++      complete: () => this.load(),
++    });
++  }
++}
+diff --git a/frontend/lms-web/src/app/shared/confirm-dialog.ts b/frontend/lms-web/src/app/shared/confirm-dialog.ts
+new file mode 100644
+index 0000000..aa6038b
+--- /dev/null
++++ b/frontend/lms-web/src/app/shared/confirm-dialog.ts
+@@ -0,0 +1,27 @@
++import { Component, inject } from '@angular/core';
++import { MatButtonModule } from '@angular/material/button';
++import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/dialog';
++import { map, Observable } from 'rxjs';
++
++export interface ConfirmData { title: string; message: string; confirmText?: string; }
++
++@Component({
++  selector: 'app-confirm-dialog',
++  imports: [MatDialogModule, MatButtonModule],
++  template: `
++    <h2 mat-dialog-title>{{ data.title }}</h2>
++    <mat-dialog-content>{{ data.message }}</mat-dialog-content>
++    <mat-dialog-actions align="end">
++      <button mat-button [mat-dialog-close]="false">Cancel</button>
++      <button mat-flat-button [mat-dialog-close]="true">{{ data.confirmText ?? 'Confirm' }}</button>
++    </mat-dialog-actions>
++  `,
++})
++export class ConfirmDialog {
++  protected readonly data = inject<ConfirmData>(MAT_DIALOG_DATA);
++}
++
++/** Opens the confirm dialog; emits true only when the user confirms. */
++export function confirmDialog(dialog: MatDialog, data: ConfirmData): Observable<boolean> {
++  return dialog.open(ConfirmDialog, { data, width: '400px', maxWidth: '95vw' }).afterClosed().pipe(map((v) => v === true));
++}

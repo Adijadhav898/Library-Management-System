@@ -10,3 +10,9 @@ export const authGuard: CanActivateFn = (_route, state) => {
   if (auth.isLoggedIn() && auth.isStaff()) return true;
   return router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
 };
+
+/** Admin-only pages (staff management). */
+export const adminGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  return auth.isAdmin() ? true : inject(Router).createUrlTree(['/dashboard']);
+};

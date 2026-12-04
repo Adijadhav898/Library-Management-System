@@ -12,9 +12,9 @@ import {
 export class CirculationApi {
   private readonly http = inject(HttpClient);
 
-  loans(status: number | null, isOverdue: boolean | null, pageNumber: number, pageSize: number): Observable<PaginatedResult<LoanDto>> {
+  loans(status: number | null, isOverdue: boolean | null, pageNumber: number, pageSize: number, memberId: string | null = null): Observable<PaginatedResult<LoanDto>> {
     return this.http.get<PaginatedResult<LoanDto>>(`${API_URL}/Circulation/loans`, {
-      params: toParams({ status, isOverdue, pageNumber, pageSize, sortBy: 'IssueDate', sortDescending: true }),
+      params: toParams({ status, isOverdue, memberId, pageNumber, pageSize, sortBy: 'IssueDate', sortDescending: true }),
     });
   }
   issue(body: CreateLoanRequest): Observable<LoanDto> {
