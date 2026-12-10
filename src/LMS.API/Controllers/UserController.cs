@@ -9,10 +9,20 @@ namespace LMS.API.Controllers;
 public class UserController : ApiControllerBase
 {
     private readonly IUserService _users;
+    private readonly IRoleRepository _roles;
 
-    public UserController(IUserService users)
+    public UserController(IUserService users, IRoleRepository roles)
     {
         _users = users;
+        _roles = roles;
+    }
+
+    /// <summary>Lists the available roles (id + name) so a client can assign them.</summary>
+    [HttpGet("roles")]
+    public async Task<ActionResult<IEnumerable<RoleDto>>> GetRoles(CancellationToken ct)
+    {
+        var roles = await _roles.GetAllAsync(ct);
+        return Ok(roles.OrderBy(r => r.Name).Select(r => new RoleDto { Id = r.Id, Name = r.Name, Description = r.Description }));
     }
 
     [HttpGet]

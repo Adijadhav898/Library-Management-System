@@ -18,9 +18,20 @@ public class TokenService : ITokenService
         _configuration = configuration;
     }
 
+    /// <summary>The signing key must come from configuration (user-secrets / env var Jwt__SecretKey). No built-in fallback.</summary>
+    private string GetSecretKey()
+    {
+        var key = _configuration["Jwt:SecretKey"];
+        if (string.IsNullOrWhiteSpace(key) || key.Length < 32)
+            throw new InvalidOperationException(
+                "Jwt:SecretKey is missing or shorter than 32 characters. " +
+                "Set it with user-secrets (dev) or the environment variable Jwt__SecretKey (production).");
+        return key;
+    }
+
     public string GenerateAccessToken(User user, string roleName)
     {
-        var secretKey = _configuration["Jwt:SecretKey"] ?? "your-super-secret-jwt-key-change-in-production-min-32-chars";
+        var secretKey = GetSecretKey();
         var issuer = _configuration["Jwt:Issuer"] ?? "LibraryManagementSystem";
         var audience = _configuration["Jwt:Audience"] ?? "LibraryManagementSystem";
         var expiryMinutes = int.Parse(_configuration["Jwt:AccessTokenExpiryMinutes"] ?? "15");
@@ -58,7 +69,7 @@ public class TokenService : ITokenService
 
     public ClaimsPrincipal? GetPrincipalFromExpiredToken(string token)
     {
-        var secretKey = _configuration["Jwt:SecretKey"] ?? "your-super-secret-jwt-key-change-in-production-min-32-chars";
+        var secretKey = GetSecretKey();
         var issuer = _configuration["Jwt:Issuer"] ?? "LibraryManagementSystem";
         var audience = _configuration["Jwt:Audience"] ?? "LibraryManagementSystem";
 

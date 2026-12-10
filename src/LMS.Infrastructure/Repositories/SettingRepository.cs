@@ -62,7 +62,7 @@ public class SettingRepository : GenericRepository<Setting>, ISettingRepository
         }
     }
 
-    public async Task<IEnumerable<Setting>> GetAllAsync(CancellationToken cancellationToken = default)
+    public override async Task<IEnumerable<Setting>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         return await _dbSet.OrderBy(s => s.Key).ToListAsync(cancellationToken);
     }

@@ -23,7 +23,7 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.HasIndex(a => a.CreatedAt);
 
         builder.HasOne(a => a.User)
-            .WithMany()
+            .WithMany(u => u.AuditLogs)
             .HasForeignKey(a => a.UserId)
             .OnDelete(DeleteBehavior.SetNull);
     }
