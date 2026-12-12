@@ -1,5 +1,6 @@
 using LMS.Application.DTOs;
 using LMS.Application.Interfaces;
+using LMS.Application.Settings;
 using LMS.Domain.Entities;
 
 namespace LMS.Application.Services;
@@ -12,6 +13,7 @@ public class NotificationService : INotificationService
     private readonly IFineRepository _fineRepository;
     private readonly IMemberRepository _memberRepository;
     private readonly IEmailService _emailService;
+    private readonly ISettingRepository _settingRepository;
 
     public NotificationService(
         INotificationRepository notificationRepository,
@@ -19,7 +21,8 @@ public class NotificationService : INotificationService
         IReservationRepository reservationRepository,
         IFineRepository fineRepository,
         IMemberRepository memberRepository,
-        IEmailService emailService)
+        IEmailService emailService,
+        ISettingRepository settingRepository)
     {
         _notificationRepository = notificationRepository;
         _loanRepository = loanRepository;
@@ -27,6 +30,7 @@ public class NotificationService : INotificationService
         _fineRepository = fineRepository;
         _memberRepository = memberRepository;
         _emailService = emailService;
+        _settingRepository = settingRepository;
     }
 
     public async Task<PaginatedResult<NotificationDto>> GetNotificationsAsync(PaginationRequest request, Guid? userId = null, bool? isRead = null, CancellationToken cancellationToken = default)
@@ -143,7 +147,8 @@ public class NotificationService : INotificationService
             return;
 
         var daysOverdue = (DateTime.UtcNow.Date - loan.DueDate.Date).Days;
-        var estimatedFine = daysOverdue * (member.MemberType?.FinePerDay ?? 0m);
+        var finePerDay = await _settingRepository.GetDecimalAsync(SettingKeys.OverdueFinePerDay, cancellationToken);
+        var estimatedFine = daysOverdue * finePerDay;
 
         var title = "Overdue Book Reminder";
         var message = $"Your book '{loan.BookCopy?.Book?.Title}' (Copy: {loan.BookCopy?.CopyNumber}) was due on {loan.DueDate:yyyy-MM-dd}. " +
@@ -172,7 +177,7 @@ public class NotificationService : INotificationService
 
         var title = "Reserved Book Ready for Pickup";
         var message = $"Your reserved book '{reservation.Book?.Title}' is now available for pickup. " +
-                      $"Please collect it from the library within 3 days (until {reservation.ExpiresAt:yyyy-MM-dd}).";
+                      $"Please collect it from the library before {reservation.ExpiresAt:yyyy-MM-dd HH:mm} UTC.";
 
         await CreateAsync(new CreateNotificationRequest
         {

@@ -29,7 +29,7 @@ public class TokenService : ITokenService
         return key;
     }
 
-    public string GenerateAccessToken(User user, string roleName)
+    public string GenerateAccessToken(User user, IEnumerable<string> roleNames)
     {
         var secretKey = GetSecretKey();
         var issuer = _configuration["Jwt:Issuer"] ?? "LibraryManagementSystem";
@@ -39,15 +39,16 @@ public class TokenService : ITokenService
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Email, user.Email),
             new Claim(ClaimTypes.GivenName, user.FirstName),
             new Claim(ClaimTypes.Surname, user.LastName),
-            new Claim(ClaimTypes.Role, roleName),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        claims.AddRange(roleNames.Distinct().Select(role => new Claim(ClaimTypes.Role, role)));
 
         var token = new JwtSecurityToken(
             issuer: issuer,

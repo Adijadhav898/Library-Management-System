@@ -41,6 +41,20 @@ tests/                Unit and integration test projects
 - SQL Server LocalDB
 - Node.js (a version supported by Angular 22) and npm
 
+### Set the JWT key (once)
+
+No key is stored in the repository. Set your own random value of at least 32 characters:
+
+```bash
+dotnet user-secrets set "Jwt:SecretKey" "<your-random-value>" --project src/LMS.API
+```
+
+To generate one in PowerShell:
+
+```powershell
+$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+```
+
 ### Run the API
 
 ```bash
@@ -49,7 +63,7 @@ cd Library-Management-System
 dotnet run --project src/LMS.API --urls "http://localhost:5000" --environment Development
 ```
 
-The database is created and seeded on first run. Swagger UI: http://localhost:5000/swagger
+The database is migrated and seeded on every start; the API stops if either step fails. Swagger UI: http://localhost:5000/swagger
 
 ### Run the frontend
 
@@ -70,6 +84,18 @@ A development admin account is seeded by `src/LMS.Infrastructure/Data/DbSeeder.c
 ## Configuration
 
 Settings are in `src/LMS.API/appsettings.json`. Outside development, supply your own JWT key (at least 32 characters) through the `Jwt__SecretKey` environment variable.
+
+### Existing database created without migrations
+
+If an older run created the database from the model (it has tables but no `__EFMigrationsHistory`), migration fails with "object already exists". For a development database, drop it and let the API recreate it. To keep the data, take a backup, check that the schema matches `InitialCreate`, then run:
+
+```sql
+CREATE TABLE [__EFMigrationsHistory] (
+    [MigrationId] nvarchar(150) NOT NULL PRIMARY KEY,
+    [ProductVersion] nvarchar(32) NOT NULL
+);
+INSERT INTO [__EFMigrationsHistory] VALUES (N'20261129071010_InitialCreate', N'8.0.8');
+```
 
 ## Testing
 

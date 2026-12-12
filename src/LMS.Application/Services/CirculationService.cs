@@ -1,5 +1,6 @@
 using LMS.Application.DTOs;
 using LMS.Application.Interfaces;
+using LMS.Application.Settings;
 using LMS.Domain.Entities;
 using LMS.Domain.Enums;
 
@@ -137,8 +138,7 @@ public class CirculationService : ICirculationService
 
         // Check if member has reached max loans limit
         var activeLoansCount = await _loanRepository.GetActiveLoansCountByMemberAsync(request.MemberId, cancellationToken);
-        var maxLoansSetting = await _settingRepository.GetValueAsync("MaxLoansPerMember", cancellationToken);
-        var maxLoans = int.TryParse(maxLoansSetting, out var ml) ? ml : 5;
+        var maxLoans = await _settingRepository.GetIntAsync(SettingKeys.MaxLoansPerMember, cancellationToken);
 
         if (activeLoansCount >= maxLoans)
             throw new InvalidOperationException($"Member has reached maximum loan limit ({maxLoans})");
@@ -147,17 +147,13 @@ public class CirculationService : ICirculationService
         var unpaidFines = await _fineRepository.GetTotalOutstandingByMemberAsync(request.MemberId, cancellationToken);
         if (unpaidFines > 0)
         {
-            var blockOnFines = await _settingRepository.GetValueAsync("BlockLoansOnUnpaidFines", cancellationToken);
-            if (bool.TryParse(blockOnFines, out var block) && block)
+            if (await _settingRepository.GetBoolAsync(SettingKeys.BlockLoansOnUnpaidFines, cancellationToken))
                 throw new InvalidOperationException("Member has unpaid fines. Please clear fines before issuing new books.");
         }
 
         // Get loan period from settings
-        var loanPeriodSetting = await _settingRepository.GetValueAsync("DefaultLoanPeriodDays", cancellationToken);
-        var loanPeriodDays = int.TryParse(loanPeriodSetting, out var lpd) ? lpd : 14;
-
-        var maxRenewalsSetting = await _settingRepository.GetValueAsync("MaxRenewalsAllowed", cancellationToken);
-        var maxRenewals = int.TryParse(maxRenewalsSetting, out var mr) ? mr : 2;
+        var loanPeriodDays = await _settingRepository.GetIntAsync(SettingKeys.DefaultLoanPeriodDays, cancellationToken);
+        var maxRenewals = await _settingRepository.GetIntAsync(SettingKeys.MaxRenewals, cancellationToken);
 
         var loan = new Loan
         {
@@ -208,7 +204,9 @@ public class CirculationService : ICirculationService
         if (loan.Status != LoanStatus.Active)
             throw new InvalidOperationException("Only active loans can be renewed");
 
-        if (loan.RenewalCount >= loan.MaxRenewals)
+        // The current setting applies to existing loans too, so a change takes effect immediately.
+        var maxRenewals = await _settingRepository.GetIntAsync(SettingKeys.MaxRenewals, cancellationToken);
+        if (loan.RenewalCount >= maxRenewals)
             throw new InvalidOperationException("Maximum renewals reached");
 
         // Check if there's a reservation for this book
@@ -220,9 +218,9 @@ public class CirculationService : ICirculationService
         if (reservations.Any())
             throw new InvalidOperationException("Book has active reservations, cannot renew");
 
-        var loanPeriodSetting = await _settingRepository.GetValueAsync("DefaultLoanPeriodDays", cancellationToken);
-        var loanPeriodDays = int.TryParse(loanPeriodSetting, out var lpd) ? lpd : 14;
+        var loanPeriodDays = await _settingRepository.GetIntAsync(SettingKeys.DefaultLoanPeriodDays, cancellationToken);
 
+        loan.MaxRenewals = maxRenewals;
         loan.DueDate = loan.DueDate.AddDays(loanPeriodDays);
         loan.RenewalCount++;
         loan.UpdatedAt = DateTime.UtcNow;
@@ -312,8 +310,7 @@ public class CirculationService : ICirculationService
     public async Task ProcessOverdueLoansAsync(CancellationToken cancellationToken = default)
     {
         var overdueLoans = await _loanRepository.GetOverdueLoansAsync(cancellationToken);
-        var fineAmountSetting = await _settingRepository.GetValueAsync("OverdueFinePerDay", cancellationToken);
-        var finePerDay = decimal.TryParse(fineAmountSetting, out var fpd) ? fpd : 1.00m;
+        var finePerDay = await _settingRepository.GetDecimalAsync(SettingKeys.OverdueFinePerDay, cancellationToken);
 
         foreach (var loan in overdueLoans)
         {
@@ -398,27 +395,25 @@ public class CirculationService : ICirculationService
             throw new InvalidOperationException("Member already has an active reservation for this book");
 
         // Check if member has reached max reservations limit
-        var maxReservationsSetting = await _settingRepository.GetValueAsync("MaxReservationsPerMember", cancellationToken);
-        var maxReservations = int.TryParse(maxReservationsSetting, out var mr) ? mr : 3;
+        var maxReservations = await _settingRepository.GetIntAsync(SettingKeys.MaxReservationsPerMember, cancellationToken);
 
         if (existingReservations.Count() >= maxReservations)
             throw new InvalidOperationException($"Member has reached maximum reservation limit ({maxReservations})");
+
+        var expiryHours = await _settingRepository.GetIntAsync(SettingKeys.ReservationExpiryHours, cancellationToken);
 
         // Check availability
         var availableCopies = await _bookCopyRepository.GetAvailableByBookIdAsync(request.BookId, cancellationToken);
         if (!availableCopies.Any())
         {
             // No copies available, create reservation
-            var reservationExpirySetting = await _settingRepository.GetValueAsync("ReservationExpiryDays", cancellationToken);
-            var expiryDays = int.TryParse(reservationExpirySetting, out var ed) ? ed : 3;
-
             var reservation = new Reservation
             {
                 Id = Guid.NewGuid(),
                 MemberId = request.MemberId,
                 BookId = request.BookId,
                 ReservedAt = DateTime.UtcNow,
-                ExpiresAt = DateTime.UtcNow.AddDays(expiryDays),
+                ExpiresAt = DateTime.UtcNow.AddHours(expiryHours),
                 Status = ReservationStatus.Pending,
                 Notes = request.Notes,
                 CreatedAt = DateTime.UtcNow
@@ -440,7 +435,7 @@ public class CirculationService : ICirculationService
                 BookId = request.BookId,
                 BookCopyId = bookCopy.Id,
                 ReservedAt = DateTime.UtcNow,
-                ExpiresAt = DateTime.UtcNow.AddDays(3),
+                ExpiresAt = DateTime.UtcNow.AddHours(expiryHours),
                 Status = ReservationStatus.Fulfilled,
                 FulfilledAt = DateTime.UtcNow,
                 Notes = request.Notes,
@@ -719,8 +714,7 @@ public class CirculationService : ICirculationService
     {
         if (!finePerDay.HasValue)
         {
-            var fineAmountSetting = await _settingRepository.GetValueAsync("OverdueFinePerDay", cancellationToken);
-            finePerDay = decimal.TryParse(fineAmountSetting, out var fpd) ? fpd : 1.00m;
+            finePerDay = await _settingRepository.GetDecimalAsync(SettingKeys.OverdueFinePerDay, cancellationToken);
         }
 
         var daysOverdue = (DateTime.UtcNow - loan.DueDate).Days;

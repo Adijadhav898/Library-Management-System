@@ -1,4 +1,5 @@
 using BCrypt.Net;
+using LMS.Application.Settings;
 using LMS.Domain.Entities;
 using LMS.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -82,35 +83,7 @@ public static class DbSeeder
             await context.SaveChangesAsync();
         }
 
-        // Seed Default Settings
-        if (!await context.Settings.AnyAsync())
-        {
-            var settings = new List<Setting>
-            {
-                new Setting { Key = "LibraryName", Value = "Central Library", Description = "Name of the library" },
-                new Setting { Key = "LibraryAddress", Value = "123 Library Street, City, State 12345", Description = "Library physical address" },
-                new Setting { Key = "LibraryPhone", Value = "+1-555-123-4567", Description = "Library contact phone" },
-                new Setting { Key = "LibraryEmail", Value = "library@example.com", Description = "Library contact email" },
-                new Setting { Key = "DefaultLoanDays", Value = "14", Description = "Default loan duration in days" },
-                new Setting { Key = "MaxRenewals", Value = "2", Description = "Maximum number of renewals allowed" },
-                new Setting { Key = "FinePerDay", Value = "1.00", Description = "Default fine per day for overdue books" },
-                new Setting { Key = "ReservationExpiryHours", Value = "48", Description = "Hours before reservation expires" },
-                new Setting { Key = "MaxBooksPerMember", Value = "5", Description = "Maximum books a member can borrow" },
-                new Setting { Key = "EnableEmailNotifications", Value = "true", Description = "Enable email notifications" },
-                new Setting { Key = "SmtpHost", Value = "smtp.gmail.com", Description = "SMTP server host" },
-                new Setting { Key = "SmtpPort", Value = "587", Description = "SMTP server port" },
-                new Setting { Key = "SmtpUsername", Value = "", Description = "SMTP username" },
-                new Setting { Key = "SmtpPassword", Value = "", Description = "SMTP password" },
-                new Setting { Key = "SmtpFromEmail", Value = "noreply@library.com", Description = "From email for notifications" },
-                new Setting { Key = "JwtSecretKey", Value = "your-super-secret-jwt-key-change-in-production-min-32-chars", Description = "JWT signing key" },
-                new Setting { Key = "JwtIssuer", Value = "LibraryManagementSystem", Description = "JWT issuer" },
-                new Setting { Key = "JwtAudience", Value = "LibraryManagementSystem", Description = "JWT audience" },
-                new Setting { Key = "AccessTokenExpiryMinutes", Value = "15", Description = "Access token expiry in minutes" },
-                new Setting { Key = "RefreshTokenExpiryDays", Value = "7", Description = "Refresh token expiry in days" }
-            };
-            await context.Settings.AddRangeAsync(settings);
-            await context.SaveChangesAsync();
-        }
+        await SeedSettingsAsync(context);
 
         // Seed Sample Categories
         if (!await context.Categories.AnyAsync())
@@ -161,5 +134,75 @@ public static class DbSeeder
             await context.Authors.AddRangeAsync(authors);
             await context.SaveChangesAsync();
         }
+    }
+
+    /// <summary>
+    /// Safe to run on every start: renames legacy keys (keeping the admin's value), removes secrets that
+    /// never belonged in the database, and adds missing defaults without overwriting existing values.
+    /// </summary>
+    public static async Task SeedSettingsAsync(LibraryDbContext context)
+    {
+        var settings = await context.Settings.IgnoreQueryFilters().ToListAsync();
+
+        Setting? Find(string key) =>
+            settings.FirstOrDefault(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase));
+
+        var legacyKeys = new (string Old, string New)[]
+        {
+            ("DefaultLoanDays", SettingKeys.DefaultLoanPeriodDays),
+            ("FinePerDay", SettingKeys.OverdueFinePerDay),
+            ("MaxBooksPerMember", SettingKeys.MaxLoansPerMember)
+        };
+
+        foreach (var (oldKey, newKey) in legacyKeys)
+        {
+            var legacy = Find(oldKey);
+            if (legacy == null)
+                continue;
+
+            if (Find(newKey) == null)
+            {
+                legacy.Key = newKey;
+            }
+            else
+            {
+                context.Settings.Remove(legacy);
+                settings.Remove(legacy);
+            }
+        }
+
+        foreach (var secretKey in new[] { "JwtSecretKey", "SmtpPassword" })
+        {
+            var secret = Find(secretKey);
+            if (secret == null)
+                continue;
+
+            context.Settings.Remove(secret);
+            settings.Remove(secret);
+        }
+
+        var defaults = new (string Key, string Value, string Description)[]
+        {
+            ("LibraryName", "Central Library", "Name of the library"),
+            ("LibraryAddress", "123 Library Street, City, State 12345", "Library physical address"),
+            ("LibraryPhone", "+1-555-123-4567", "Library contact phone"),
+            ("LibraryEmail", "library@example.com", "Library contact email"),
+            ("EnableEmailNotifications", "true", "Enable email notifications"),
+            (SettingKeys.DefaultLoanPeriodDays, "14", "Default loan duration in days"),
+            (SettingKeys.MaxRenewals, "2", "Maximum number of renewals allowed"),
+            (SettingKeys.OverdueFinePerDay, "1.00", "Fine per day for overdue books"),
+            (SettingKeys.MaxLoansPerMember, "5", "Maximum books a member can borrow"),
+            (SettingKeys.MaxReservationsPerMember, "3", "Maximum active reservations per member"),
+            (SettingKeys.ReservationExpiryHours, "48", "Hours before a reservation expires"),
+            (SettingKeys.BlockLoansOnUnpaidFines, "false", "Block new loans while fines are unpaid")
+        };
+
+        foreach (var (key, value, description) in defaults)
+        {
+            if (Find(key) == null)
+                context.Settings.Add(new Setting { Key = key, Value = value, Description = description });
+        }
+
+        await context.SaveChangesAsync();
     }
 }

@@ -28,16 +28,14 @@ public class AuthService : IAuthService
     public async Task<LoginResponse?> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
         var user = await _userRepository.GetByEmailAsync(request.Email, cancellationToken);
-        if (user == null || user.IsDeleted)
+        if (user == null || user.IsDeleted || !user.IsActive)
             return null;
 
         if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             return null;
 
         var roles = (await _userRepository.GetRolesAsync(user.Id, cancellationToken)).Select(r => r.Name).ToList();
-        var roleName = roles.FirstOrDefault() ?? "Member";
-
-        var accessToken = _tokenService.GenerateAccessToken(user, roleName);
+        var accessToken = _tokenService.GenerateAccessToken(user, TokenRoles(roles));
         var refreshToken = _tokenService.GenerateRefreshToken();
 
         var refreshTokenEntity = new RefreshToken
@@ -69,6 +67,9 @@ public class AuthService : IAuthService
         };
     }
 
+    private static IReadOnlyCollection<string> TokenRoles(IReadOnlyCollection<string> roles) =>
+        roles.Count > 0 ? roles : new[] { "Member" };
+
     public async Task<LoginResponse?> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
     {
         var existingUser = await _userRepository.GetByEmailAsync(request.Email, cancellationToken);
@@ -95,7 +96,7 @@ public class AuthService : IAuthService
 
         await _userRepository.AddAsync(user, cancellationToken);
 
-        var accessToken = _tokenService.GenerateAccessToken(user, "Member");
+        var accessToken = _tokenService.GenerateAccessToken(user, new[] { "Member" });
         var refreshToken = _tokenService.GenerateRefreshToken();
 
         var refreshTokenEntity = new RefreshToken
@@ -158,9 +159,7 @@ public class AuthService : IAuthService
         await _userRepository.UpdateAsync(user, cancellationToken);
 
         var roles = (await _userRepository.GetRolesAsync(user.Id, cancellationToken)).Select(r => r.Name).ToList();
-        var roleName = roles.FirstOrDefault() ?? "Member";
-
-        var accessToken = _tokenService.GenerateAccessToken(user, roleName);
+        var accessToken = _tokenService.GenerateAccessToken(user, TokenRoles(roles));
 
         return new RefreshTokenResponse
         {

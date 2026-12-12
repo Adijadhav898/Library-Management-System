@@ -9,13 +9,16 @@ public class UserService : IUserService
 {
     private readonly IUserRepository _userRepository;
     private readonly IRoleRepository _roleRepository;
+    private readonly IRefreshTokenRepository _refreshTokenRepository;
 
     public UserService(
         IUserRepository userRepository,
-        IRoleRepository roleRepository)
+        IRoleRepository roleRepository,
+        IRefreshTokenRepository refreshTokenRepository)
     {
         _userRepository = userRepository;
         _roleRepository = roleRepository;
+        _refreshTokenRepository = refreshTokenRepository;
     }
 
     public async Task<PaginatedResult<UserDto>> GetAllAsync(PaginationRequest request, string? search = null, Guid? roleId = null, bool? isActive = null, CancellationToken cancellationToken = default)
@@ -107,6 +110,9 @@ public class UserService : IUserService
             }
         }
 
+        if (!user.IsActive)
+            await _refreshTokenRepository.RevokeAllUserTokensAsync(user.Id, cancellationToken);
+
         await _userRepository.UpdateAsync(user, cancellationToken);
 
         var roles = (await _userRepository.GetRolesAsync(id, cancellationToken)).Select(r => r.Name).ToList();
@@ -118,6 +124,9 @@ public class UserService : IUserService
         var user = await _userRepository.GetByIdAsync(id, cancellationToken);
         if (user == null)
             return false;
+
+        // Revoke before soft-deleting: the token query filter hides tokens of deleted users.
+        await _refreshTokenRepository.RevokeAllUserTokensAsync(user.Id, cancellationToken);
 
         user.IsDeleted = true;
         user.UpdatedAt = DateTime.UtcNow;
@@ -132,6 +141,8 @@ public class UserService : IUserService
             return false;
 
         user.IsActive = !user.IsActive;
+        if (!user.IsActive)
+            await _refreshTokenRepository.RevokeAllUserTokensAsync(user.Id, cancellationToken);
         user.UpdatedAt = DateTime.UtcNow;
         await _userRepository.UpdateAsync(user, cancellationToken);
         return true;

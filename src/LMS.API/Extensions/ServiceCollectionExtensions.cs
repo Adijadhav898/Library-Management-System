@@ -82,6 +82,9 @@ public static class ServiceCollectionExtensions
         var secretKey = configuration["Jwt:SecretKey"];
         if (string.IsNullOrWhiteSpace(secretKey) || secretKey.Length < 32)
             throw new InvalidOperationException("Jwt:SecretKey is missing or shorter than 32 characters. Set it with user-secrets (dev) or the environment variable Jwt__SecretKey (production).");
+        // This value was committed to the public repository, so anyone can forge tokens with it.
+        if (secretKey == "dev-only-secret-key-change-me-at-least-32-characters-long")
+            throw new InvalidOperationException("Jwt:SecretKey is the old public development key. Generate a new one.");
         var issuer = configuration["Jwt:Issuer"] ?? "LibraryManagementSystem";
         var audience = configuration["Jwt:Audience"] ?? "LibraryManagementSystem";
 
@@ -98,6 +101,7 @@ public static class ServiceCollectionExtensions
                 ValidateAudience = true,
                 ValidateLifetime = true,
                 ValidateIssuerSigningKey = true,
+                ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
                 ValidIssuer = issuer,
                 ValidAudience = audience,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
