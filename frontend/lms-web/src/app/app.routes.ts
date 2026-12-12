@@ -2,6 +2,11 @@ import { Routes } from '@angular/router';
 import { adminGuard, authGuard } from './core/auth.guard';
 
 export const routes: Routes = [
+  {
+    path: '',
+    pathMatch: 'full',
+    loadComponent: () => import('./scroll-animation/scroll-animation').then((m) => m.ScrollAnimation),
+  },
   { path: 'login', loadComponent: () => import('./pages/login/login').then((m) => m.Login) },
   {
     path: '',
