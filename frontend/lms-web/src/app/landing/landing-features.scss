@@ -1,0 +1,86 @@
+.section {
+  padding: clamp(88px, 11vw, 144px) 24px;
+  background: #0a0a0a;
+}
+
+.content {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.eyebrow {
+  margin: 0 0 16px;
+  color: #d4a24c;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+h2 {
+  max-width: 720px;
+  margin: 0 0 44px;
+  color: #f5f1e8;
+  font: 500 clamp(36px, 5vw, 58px)/1.12 'Cormorant Garamond', Georgia, serif;
+  letter-spacing: -0.02em;
+}
+
+.feature-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.feature-card {
+  min-height: 180px;
+  padding: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+  background: #141414;
+
+  .material-icons {
+    color: #d4a24c;
+    font-size: 25px;
+  }
+
+  h3 {
+    margin: 22px 0 8px;
+    color: #f5f1e8;
+    font-size: 17px;
+    font-weight: 500;
+  }
+
+  p {
+    margin: 0;
+    color: #a8a29a;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+}
+
+.reveal-ready {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.65s ease, transform 0.65s ease;
+
+  &.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.feature-card:nth-child(2) { transition-delay: 80ms; }
+.feature-card:nth-child(3) { transition-delay: 160ms; }
+.feature-card:nth-child(4) { transition-delay: 80ms; }
+.feature-card:nth-child(5) { transition-delay: 160ms; }
+
+@media (min-width: 600px) {
+  .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 960px) {
+  .feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-ready { opacity: 1; transform: none; transition: none; }
+}

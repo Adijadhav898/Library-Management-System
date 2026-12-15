@@ -1,6 +1,7 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
   afterNextRender,
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   inject,
@@ -11,22 +12,26 @@ import {
 } from '@angular/core';
 
 const TOTAL = 368;
-const WHEEL_SPEED = 0.12;
-const TOUCH_SPEED = 0.18;
-const KEY_STEP = 6;
 const SMOOTH = 0.12;
 const MAX_IN_FLIGHT = 6;
+const FOCAL_X = 0.5;
 
 @Component({
   selector: 'app-scroll-animation',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <canvas #stage role="img" aria-label="Library animation"></canvas>
-    <div #loader class="loader"></div>
-    <div #hint class="hint">Scroll Down ↓</div>
+    <div #track class="hero-track">
+      <div class="stage">
+        <canvas #stage role="img" aria-label="Library animation"></canvas>
+        <div #loader class="loader"></div>
+        <div #hint class="hint">Scroll Down ↓</div>
+      </div>
+    </div>
   `,
   styleUrl: './scroll-animation.scss',
 })
 export class ScrollAnimation implements OnDestroy {
+  private readonly track = viewChild.required<ElementRef<HTMLDivElement>>('track');
   private readonly stage = viewChild.required<ElementRef<HTMLCanvasElement>>('stage');
   private readonly loader = viewChild.required<ElementRef<HTMLDivElement>>('loader');
   private readonly hint = viewChild.required<ElementRef<HTMLDivElement>>('hint');
@@ -42,56 +47,20 @@ export class ScrollAnimation implements OnDestroy {
   private smooth = 0;
   private current = -1;
   private raf = 0;
-  private lastY: number | null = null;
   private cursor = 0;
   private inFlight = 0;
   private stopped = false;
+  private reducedMotion = false;
+  private progress = 0;
   private readonly retryTimers = new Set<number>();
   private readonly activeImages = new Set<HTMLImageElement>();
   private readonly order: number[] = [];
 
-  private readonly onWheel = (event: WheelEvent): void => {
-    event.preventDefault();
-    let deltaY = event.deltaY;
-    if (event.deltaMode === 1) deltaY *= 16;
-    else if (event.deltaMode === 2) deltaY *= this.height;
-    this.move(deltaY * WHEEL_SPEED);
+  private readonly onScroll = (): void => this.updateFromScroll();
+  private readonly onResize = (): void => {
+    this.resize();
+    this.updateFromScroll();
   };
-
-  private readonly onTouchStart = (event: TouchEvent): void => {
-    this.lastY = event.touches[0]?.clientY ?? null;
-  };
-
-  private readonly onTouchMove = (event: TouchEvent): void => {
-    event.preventDefault();
-    const y = event.touches[0]?.clientY;
-    if (y === undefined) return;
-    if (this.lastY !== null) this.move((this.lastY - y) * TOUCH_SPEED);
-    this.lastY = y;
-  };
-
-  private readonly onTouchEnd = (): void => {
-    this.lastY = null;
-  };
-
-  private readonly onKeyDown = (event: KeyboardEvent): void => {
-    const key = event.key;
-    if (key === 'ArrowDown' || key === 'PageDown' || key === ' ' || key === 'ArrowRight') {
-      event.preventDefault();
-      this.move(key === 'ArrowDown' || key === 'ArrowRight' ? KEY_STEP : KEY_STEP * 5);
-    } else if (key === 'ArrowUp' || key === 'PageUp' || key === 'ArrowLeft') {
-      event.preventDefault();
-      this.move(key === 'ArrowUp' || key === 'ArrowLeft' ? -KEY_STEP : -KEY_STEP * 5);
-    } else if (key === 'Home') {
-      event.preventDefault();
-      this.move(-TOTAL);
-    } else if (key === 'End') {
-      event.preventDefault();
-      this.move(TOTAL);
-    }
-  };
-
-  private readonly onResize = (): void => this.resize();
 
   constructor() {
     afterNextRender(() => {
@@ -103,13 +72,9 @@ export class ScrollAnimation implements OnDestroy {
   ngOnDestroy(): void {
     this.stopped = true;
     if (isPlatformBrowser(this.platformId)) {
-      window.removeEventListener('wheel', this.onWheel);
-      window.removeEventListener('touchstart', this.onTouchStart);
-      window.removeEventListener('touchmove', this.onTouchMove);
-      window.removeEventListener('touchend', this.onTouchEnd);
-      window.removeEventListener('keydown', this.onKeyDown);
+      window.removeEventListener('scroll', this.onScroll);
       window.removeEventListener('resize', this.onResize);
-
+      window.visualViewport?.removeEventListener('resize', this.onResize);
       if (this.raf) window.cancelAnimationFrame(this.raf);
       for (const timer of this.retryTimers) window.clearTimeout(timer);
     }
@@ -124,16 +89,33 @@ export class ScrollAnimation implements OnDestroy {
     const canvas = this.stage().nativeElement;
     this.ctx = canvas.getContext('2d', { alpha: false });
     if (this.ctx) this.ctx.imageSmoothingQuality = 'high';
+    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (this.reducedMotion) {
+      this.target = (TOTAL - 1) / 2;
+      this.smooth = this.target;
+    }
 
-    window.addEventListener('wheel', this.onWheel, { passive: false });
-    window.addEventListener('touchstart', this.onTouchStart, { passive: true });
-    window.addEventListener('touchmove', this.onTouchMove, { passive: false });
-    window.addEventListener('touchend', this.onTouchEnd, { passive: true });
-    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('scroll', this.onScroll, { passive: true });
     window.addEventListener('resize', this.onResize, { passive: true });
+    window.visualViewport?.addEventListener('resize', this.onResize, { passive: true });
 
     this.resize();
+    this.updateFromScroll();
     this.loadFrames();
+  }
+
+  private updateFromScroll(): void {
+    const track = this.track().nativeElement;
+    const heroTop = track.getBoundingClientRect().top + window.scrollY;
+    const heroHeight = track.offsetHeight;
+    const scrollDistance = Math.max(1, heroHeight - window.innerHeight);
+    this.progress = Math.min(1, Math.max(0, (window.scrollY - heroTop) / scrollDistance));
+    this.hint().nativeElement.classList.toggle('hide', this.progress > 0.01);
+
+    if (!this.reducedMotion) {
+      this.target = this.progress * (TOTAL - 1);
+      this.kick();
+    }
   }
 
   private nearest(index: number): HTMLImageElement | null {
@@ -149,12 +131,18 @@ export class ScrollAnimation implements OnDestroy {
   private draw(index: number): void {
     const image = this.nearest(index);
     if (!image || !this.ctx) return;
-    const scale = Math.max(this.width / image.naturalWidth, this.height / image.naturalHeight);
+
+    let scale = Math.max(this.width / image.naturalWidth, this.height / image.naturalHeight);
+    if (this.width < this.height) {
+      scale = Math.min(scale, (this.width * 1.35) / image.naturalWidth);
+    }
     const drawWidth = image.naturalWidth * scale;
     const drawHeight = image.naturalHeight * scale;
+    this.ctx.fillStyle = '#000';
+    this.ctx.fillRect(0, 0, this.width, this.height);
     this.ctx.drawImage(
       image,
-      (this.width - drawWidth) / 2,
+      (this.width - drawWidth) * FOCAL_X,
       (this.height - drawHeight) / 2,
       drawWidth,
       drawHeight,
@@ -165,7 +153,7 @@ export class ScrollAnimation implements OnDestroy {
     this.smooth += (this.target - this.smooth) * SMOOTH;
     if (Math.abs(this.target - this.smooth) < 0.02) this.smooth = this.target;
     const index = Math.round(this.smooth);
-    if (index !== this.current) {
+    if (index !== this.current && this.nearest(index)) {
       this.current = index;
       this.draw(index);
     }
@@ -174,16 +162,6 @@ export class ScrollAnimation implements OnDestroy {
 
   private kick(): void {
     if (!this.raf) this.raf = window.requestAnimationFrame(this.tick);
-  }
-
-  private move(deltaFrames: number): void {
-    this.target = Math.min(TOTAL - 1, Math.max(0, this.target + deltaFrames));
-    if (Math.abs(deltaFrames) > 0 && this.target > 1) {
-      this.hint().nativeElement.classList.add('hide');
-    } else if (this.target <= 1) {
-      this.hint().nativeElement.classList.remove('hide');
-    }
-    this.kick();
   }
 
   private resize(): void {
@@ -199,7 +177,7 @@ export class ScrollAnimation implements OnDestroy {
     canvas.height = Math.round(this.height * dpr);
     this.ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.ctx) this.ctx.imageSmoothingQuality = 'high';
-    this.draw(this.current < 0 ? 0 : this.current);
+    this.draw(this.current < 0 ? Math.round(this.target) : this.current);
   }
 
   private loadFrames(): void {
@@ -229,8 +207,8 @@ export class ScrollAnimation implements OnDestroy {
           this.loader().nativeElement.style.width = `${(this.loaded / TOTAL) * 100}%`;
           if (this.loaded >= TOTAL) this.loader().nativeElement.style.opacity = '0';
           if (this.current < 0) {
-            this.current = 0;
-            this.draw(0);
+            this.current = Math.round(this.target);
+            this.draw(this.current);
           } else if (Math.abs(index - this.current) <= 4) {
             this.draw(this.current);
           }

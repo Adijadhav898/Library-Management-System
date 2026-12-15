@@ -5,7 +5,7 @@ export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    loadComponent: () => import('./scroll-animation/scroll-animation').then((m) => m.ScrollAnimation),
+    loadComponent: () => import('./landing/landing-page').then((m) => m.LandingPage),
   },
   { path: 'login', loadComponent: () => import('./pages/login/login').then((m) => m.Login) },
   {

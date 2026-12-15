@@ -1,0 +1,22 @@
+:host {
+  --landing-bg: #0a0a0a;
+  --landing-surface: #141414;
+  --landing-text: #f5f1e8;
+  --landing-muted: #a8a29a;
+  --landing-gold: #d4a24c;
+  display: block;
+  min-height: 100vh;
+  background: var(--landing-bg);
+  color: var(--landing-text);
+}
+
+main {
+  display: block;
+  overflow: clip;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    scroll-behavior: auto;
+  }
+}

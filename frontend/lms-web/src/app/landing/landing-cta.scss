@@ -1,0 +1,11 @@
+.cta { padding: 72px 24px; background: #141414; }
+.inner { display: flex; max-width: 1200px; margin: 0 auto; align-items: center; justify-content: space-between; gap: 32px; }
+.eyebrow { margin: 0 0 12px; color: #d4a24c; font-size: 11px; font-weight: 600; letter-spacing: .15em; }
+h2 { margin: 0; color: #f5f1e8; font: 500 clamp(34px, 4vw, 48px)/1.1 'Cormorant Garamond', Georgia, serif; }
+a { display: inline-flex; min-height: 48px; align-items: center; gap: 14px; padding: 0 22px; border-radius: 999px; background: #d4a24c; color: #0a0a0a; text-decoration: none; font-size: 14px; font-weight: 600; white-space: nowrap; transition: transform .2s, background-color .2s; }
+a:hover { transform: translateY(-2px); background: #e2b764; }
+a:focus-visible { outline: 2px solid #f5f1e8; outline-offset: 4px; }
+.reveal-ready { opacity: 0; transform: translateY(24px); transition: opacity .65s ease, transform .65s ease; }
+.reveal-ready.is-visible { opacity: 1; transform: translateY(0); }
+@media (max-width: 640px) { .inner { align-items: flex-start; flex-direction: column; } }
+@media (prefers-reduced-motion: reduce) { .reveal-ready { opacity: 1; transform: none; transition: none; } a { transition: none; } }

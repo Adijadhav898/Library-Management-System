@@ -1,18 +1,23 @@
 :host {
-  position: fixed;
-  inset: 0;
   display: block;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  overflow: hidden;
+  width: 100%;
   background: #000;
   color: #fff;
-  font-family: system-ui, sans-serif;
-  overscroll-behavior: none;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
+  font-family: Roboto, sans-serif;
+}
+
+.hero-track {
+  position: relative;
+  height: 500vh;
+}
+
+.stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  background: #000;
 }
 
 canvas {
@@ -31,7 +36,7 @@ canvas {
   left: 0;
   width: 0;
   height: 3px;
-  background: #fff;
+  background: #d4a24c;
   opacity: 0.8;
   transition: width 0.2s, opacity 0.4s;
 }
@@ -60,8 +65,15 @@ canvas {
   }
 }
 
+@media (max-width: 767px) {
+  .hero-track {
+    height: 350vh;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hint {
+    display: none;
     animation: none;
   }
 }

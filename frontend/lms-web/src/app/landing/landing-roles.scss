@@ -1,0 +1,16 @@
+.section { padding: clamp(88px, 11vw, 140px) 24px; background: #0a0a0a; }
+.content { max-width: 1200px; margin: 0 auto; }
+.eyebrow { margin: 0 0 16px; color: #d4a24c; font-size: 12px; font-weight: 600; letter-spacing: .16em; }
+h2 { margin: 0 0 44px; color: #f5f1e8; font: 500 clamp(38px, 5vw, 58px)/1.1 'Cormorant Garamond', Georgia, serif; }
+.role-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.role-card { padding: 30px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: #141414; }
+.material-icons { color: #d4a24c; font-size: 26px; }
+.role-card h3 { margin: 20px 0 10px; color: #f5f1e8; font-size: 20px; font-weight: 500; }
+.role-card p { min-height: 72px; margin: 0 0 24px; color: #a8a29a; font-size: 14px; line-height: 1.65; }
+.access { display: inline-block; padding: 7px 11px; border: 1px solid rgba(212,162,76,.4); border-radius: 30px; color: #d4a24c; font-size: 11px; letter-spacing: .04em; }
+.reveal-ready { opacity: 0; transform: translateY(24px); transition: opacity .65s ease, transform .65s ease; }
+.reveal-ready.is-visible { opacity: 1; transform: translateY(0); }
+.role-card:nth-child(2) { transition-delay: 100ms; }
+.role-card:nth-child(3) { transition-delay: 200ms; }
+@media (min-width: 700px) { .role-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .reveal-ready { opacity: 1; transform: none; transition: none; } }

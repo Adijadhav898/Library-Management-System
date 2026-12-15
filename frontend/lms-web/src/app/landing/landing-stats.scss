@@ -1,0 +1,12 @@
+.stats { padding: 58px 24px; background: #d4a24c; }
+.content { display: grid; max-width: 1200px; margin: 0 auto; grid-template-columns: repeat(2, 1fr); gap: 34px 22px; }
+.metric { text-align: center; }
+.value { margin: 0 0 7px; color: #0a0a0a; font: 500 clamp(34px, 5vw, 54px)/1 'Cormorant Garamond', Georgia, serif; }
+.label { margin: 0; color: rgba(10, 10, 10, .72); font-size: 12px; letter-spacing: .05em; }
+.reveal-ready { opacity: 0; transform: translateY(24px); transition: opacity .6s ease, transform .6s ease; }
+.reveal-ready.is-visible { opacity: 1; transform: translateY(0); }
+.metric:nth-child(2) { transition-delay: 80ms; }
+.metric:nth-child(3) { transition-delay: 160ms; }
+.metric:nth-child(4) { transition-delay: 240ms; }
+@media (min-width: 800px) { .content { grid-template-columns: repeat(4, 1fr); gap: 20px; } }
+@media (prefers-reduced-motion: reduce) { .reveal-ready { opacity: 1; transform: none; transition: none; } }
